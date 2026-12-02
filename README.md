@@ -48,7 +48,8 @@ vectors. The real controller regression uses the production indexed setters
 for its live samples and separately checks this bulk API's dimensions and
 state preservation.
 
-Configure and run the native regressions with ament/colcon:
+For source development or image maintenance, configure and run the native
+regressions with ament/colcon inside a prepared builder/development container:
 
 ```bash
 colcon build --packages-up-to wolf_controller_core --cmake-args -DBUILD_TESTING=ON
@@ -64,4 +65,7 @@ closed-loop stability and deadline measurements require simulation or hardware.
 
 ## Setup
 
-For installation and workspace setup, see [wolf-setup](https://github.com/graiola/wolf-setup).
+Deploy the compiled Docker image built by
+[wolf-setup](https://github.com/graiola/wolf-setup), which includes the coordinated
+controller, planner and robot descriptions. Its entrypoint loads the installed
+workspace; no host WoLF installation or runtime workspace build is required.
