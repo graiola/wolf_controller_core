@@ -60,13 +60,13 @@ void StateMachine::updateStateMachine(const double& dt)
 
 void StateMachine::setCurrentState(StateMachine::states_t new_state)
 {
-  if(new_state != current_state_)
-  {
-    PRINT_INFO_NAMED(CLASS_NAME,"Change state to "<<enumToString(new_state));
-    state_changed_ = true;
-  }
-  previous_state_.store(current_state_.load());
+  const auto current = current_state_.load();
+  // Reasserting a visible state must retain any pending exit/entry callbacks.
+  if (new_state == current) return;
+  PRINT_INFO_NAMED(CLASS_NAME,"Change state to "<<enumToString(new_state));
+  previous_state_.store(current);
   current_state_ = new_state;
+  state_changed_ = true;
 }
 
 std::string StateMachine::getStateAsString()
@@ -314,6 +314,9 @@ void ControllerStandingDownState::onExit(StateMachine *state_machine)
 /////////////////////////////////// ANOMALY ///////////////////////////////////////////
 void ControllerAnomalyState::updateStateMachine(StateMachine* state_machine, const double& dt) {
   ControllerCore* controller = state_machine->getController();
+  // Discard posture requests on every fault cycle, before exposing IDLE. A
+  // fresh request after IDLE must survive the deferred ANOMALY exit callback.
+  controller->posture_ = ControllerCore::posture_t::DOWN;
   controller->des_joint_positions_ = controller->robot_model_->getStandDownJointPostion();
   controller->updateImpedance(controller->des_joint_positions_, controller->des_joint_velocities_);
   if (!controller->getRobotModel()->isRobotFalling(dt)) {
@@ -330,7 +333,6 @@ void ControllerAnomalyState::onEntry(StateMachine *state_machine)
 void ControllerAnomalyState::onExit(StateMachine *state_machine)
 {
   ControllerCore* controller = state_machine->getController();
-  controller->posture_ = ControllerCore::posture_t::DOWN;
   controller->terrain_estimator_->reset();
   controller->state_estimator_->stopContactComputation();
 }

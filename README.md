@@ -22,6 +22,11 @@ request waiting for all-foot contact can be canceled if its prepared references
 expire before activation. Rebuild the controller and WBID together with this
 core revision; the coordinated integration changes shared C++ interfaces.
 
+Each ANOMALY update selects posture DOWN before it can expose IDLE. A fresh
+stand-up request after that visible IDLE transition survives the deferred
+fault-exit callback; requests made during a fault cannot carry UP into recovery.
+Reasserting the current state preserves any pending exit/entry callbacks.
+
 The Eigen-only regression test `test/contact_force_frames_test.cpp` checks that
 contact translation has no effect and that world rotation is applied correctly.
 
@@ -52,7 +57,8 @@ colcon test --packages-select wolf_controller_core
 colcon test-result --verbose
 ```
 
-The tests check force-frame arithmetic and trajectory ownership. The controller
+The tests check force-frame arithmetic, trajectory ownership, process isolation
+and preservation of pending state transitions. The controller
 plugin owns ROS lifecycle, command arbitration and validation of update periods;
 closed-loop stability and deadline measurements require simulation or hardware.
 
