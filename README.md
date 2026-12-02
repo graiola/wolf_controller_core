@@ -1,6 +1,14 @@
 # wolf_controller_core
 
-Core whole-body locomotion control algorithms used by WoLF.
+Only one `ControllerCore` may exist in a process. A second construction fails
+before it can overwrite retained process-wide robot/configuration storage;
+destruction releases the lease for later reconfiguration. Multiple robot
+controllers require separate processes, including separate Gazebo servers.
+Multiple controller managers in one simulator process are not isolated.
+
+Whole-body locomotion algorithms for the ROS 2 Jazzy WoLF workspace.
+The controller core uses the coordinated RBDL-backed WBID and state estimator.
+ROS 1 build branches and RT GUI/logger registrations and storage are removed.
 
 For MPC observations, centroidal momentum uses world axes; contact forces are
 rotated from their local sensor frame without adding the contact translation.
@@ -35,9 +43,18 @@ vectors. The real controller regression uses the production indexed setters
 for its live samples and separately checks this bulk API's dimensions and
 state preservation.
 
-On 2026-11-24 the native Humble SDK build and both core CTest regressions passed
-(2/2, 0.01 seconds). This checks force-frame arithmetic and trajectory ownership,
-not closed-loop robot stability or real-time deadlines.
+Configure and run the native regressions with ament/colcon:
+
+```bash
+colcon build --packages-up-to wolf_controller_core --cmake-args -DBUILD_TESTING=ON
+source install/setup.bash
+colcon test --packages-select wolf_controller_core
+colcon test-result --verbose
+```
+
+The tests check force-frame arithmetic and trajectory ownership. The controller
+plugin owns ROS lifecycle, command arbitration and validation of update periods;
+closed-loop stability and deadline measurements require simulation or hardware.
 
 ## Setup
 

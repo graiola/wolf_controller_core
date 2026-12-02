@@ -8,13 +8,6 @@
 #include <wolf_controller_core/state_machine.h>
 #include <wolf_controller_core/controller_core.h>
 #include <wolf_controller_utils/geometry.h>
-
-// RT GUI
-#ifdef RT_GUI
-#include <rt_gui_ros/rt_gui_client.h>
-using namespace rt_gui;
-#endif
-
 using namespace wolf_wbid;
 using namespace wolf_controller;
 using namespace wolf_controller_utils;
@@ -42,10 +35,6 @@ StateMachine::StateMachine(ControllerCore* controller)
   states_[STANDING_DOWN] = std::make_shared<ControllerStandingDownState>();
   states_[ANOMALY] = std::make_shared<ControllerAnomalyState>();
 
-#ifdef RT_GUI
-  // create interface
-  RtGuiClient::getIstance().addLabel(std::string(wolf_controller::_rt_gui_group),std::string("Status"),&current_state_str_);
-#endif
 }
 
 void StateMachine::updateStateMachine(const double& dt)

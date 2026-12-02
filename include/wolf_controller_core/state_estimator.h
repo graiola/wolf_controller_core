@@ -12,6 +12,7 @@
 #include <Eigen/Core>
 #include <Eigen/Dense>
 #include <atomic>
+#include <wolf_estimation/estimation/kf_estimation.h>
 
 // WoLF wbid
 #include <wolf_wbid/core/quadruped_robot.h>
@@ -20,7 +21,6 @@
 #include <wolf_controller_utils/tools.h>
 
 // WoLF estimation
-#include <wolf_estimation/estimation/kf_estimation_pinocchio.h>
 
 namespace wolf_controller
 {
@@ -244,8 +244,6 @@ private:
 
     /** @brief Base estimated height wrt the feet */
     double estimated_z_;
-    /** @brief Logger-friendly world-frame base height storage (stable address). */
-    double base_height_world_logger_;
 
     /** @brief Temporary variables */
     Eigen::Matrix3d tmp_matrix3d_;

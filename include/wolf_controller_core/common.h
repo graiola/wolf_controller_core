@@ -31,7 +31,6 @@ extern double _period;
 extern std::string _robot_name;
 extern std::string _robot_model_name;
 extern std::string _tf_prefix;
-extern std::string _rt_gui_group;
 #define TOPIC( data ) (wolf_controller_utils::controller_topic(_robot_name, #data))
 //#define OPEN_LOOP_TRAJECTORY
 // NOTE: by default we use the same leg order as RBDL (alphabetic order)

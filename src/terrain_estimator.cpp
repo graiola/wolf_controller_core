@@ -5,6 +5,7 @@
  * @brief Terrain estimator based on foot position fitting
  */
 
+#include <cassert>
 #include <wolf_controller_core/terrain_estimator.h>
 #include <wolf_controller_utils/filters.h>
 #include <wolf_controller_utils/geometry.h>

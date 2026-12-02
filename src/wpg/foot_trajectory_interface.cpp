@@ -8,13 +8,6 @@
 
 #include <wolf_controller_core/wpg/foot_trajectory_interface.h>
 #include <wolf_controller_utils/geometry.h>
-
-// RT LOGGER
-#ifdef RT_LOGGER
-#include <rt_logger/rt_logger.h>
-using namespace rt_logger;
-#endif
-
 using namespace wolf_controller;
 using namespace wolf_controller_utils;
 
@@ -33,9 +26,6 @@ TrajectoryInterface::TrajectoryInterface()
   Sz_ = Ear_ = Eigen::Matrix3d::Zero();
 
   trajectory_finished_ = true;
-#ifdef RT_LOGGER
-  logger_registered_ = false;
-#endif
 
   reflex_ = std::make_shared<TrajectoryReflex>(this);
 }
@@ -223,20 +213,6 @@ void TrajectoryInterface::setStepReflexContactThreshold(const double &th)
 void TrajectoryInterface::setStepReflexMaxRetraction(const double &max)
 {
   reflex_->setMaxStepRetraction(max);
-}
-
-void TrajectoryInterface::setLoggerSuffix(const std::string& suffix)
-{
-#ifdef RT_LOGGER
-  if(logger_registered_ || suffix.empty())
-    return;
-
-  RtLogger::getLogger().addPublisher(TOPIC(position_reference_) + suffix, position_reference_);
-  RtLogger::getLogger().addPublisher(TOPIC(velocity_reference_) + suffix, velocity_reference_);
-  logger_registered_ = true;
-#else
-  (void)suffix;
-#endif
 }
 
 TrajectoryReflex::TrajectoryReflex(TrajectoryInterface* const trajectory_interface_ptr)

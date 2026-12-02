@@ -6,16 +6,9 @@
  * recovery
  */
 
+#include <cassert>
 #include <wolf_controller_core/wpg/footholds_planner.h>
 #include <wolf_controller_utils/filters.h>
-//#include <OpenSoT/utils/cartesian_utils.h>
-
-// RT LOGGER
-#ifdef RT_LOGGER
-#include <rt_logger/rt_logger.h>
-using namespace rt_logger;
-#endif
-
 using namespace wolf_controller_utils;
 using namespace wolf_wbid;
 
@@ -80,10 +73,6 @@ FootholdsPlanner::FootholdsPlanner(StateMachine::Ptr state_machine, ComPlanner::
   linear_velocity_filter_.setOmega(omega);
   angular_velocity_filter_.setOmega(omega);
   reset();
-  desired_base_height_logger_ = base_position_(2);
-#ifdef RT_LOGGER
-  RtLogger::getLogger().addPublisher(TOPIC(des_base_height),desired_base_height_logger_);
-#endif
 }
 
 void FootholdsPlanner::reset()
@@ -425,7 +414,7 @@ void FootholdsPlanner::calculateBasePosition(const double& period, const Eigen::
 
   linear_velocity_filter_.setTimeStep(period);
   hf_base_linear_velocity_ = linear_velocity_filter_.process(hf_base_linear_velocity_ref_);
-  
+
   base_linear_velocity_reference_ = world_R_hf_ * hf_base_linear_velocity_;
 
   base_position_ = base_linear_velocity_reference_ * period + base_position_;
@@ -453,7 +442,6 @@ void FootholdsPlanner::calculateBasePosition(const double& period, const Eigen::
     //ROS_WARN_STREAM_THROTTLE_NAMED(THROTTLE_SEC,CLASS_NAME,"Desired base height limit reached: "<<0.0);
   }
 
-  desired_base_height_logger_ = base_position_(2);
 }
 
 void FootholdsPlanner::calculateBaseOrientation(const double& period, const Eigen::Vector3d& base_orientation)

@@ -5,6 +5,7 @@
  * @brief State estimator
  */
 
+#include <cassert>
 #include <wolf_controller_core/state_estimator.h>
 #include <wolf_controller_core/contact_force_frames.h>
 #include <wolf_controller_core/common.h>
@@ -12,15 +13,7 @@
 
 #include <unordered_map>
 
-#include <wolf_estimation/estimation/kf_estimation_pinocchio.h>
 #include <wolf_estimation/estimation/kf_estimation_rbdl.h>
-
-// RT LOGGER
-#ifdef RT_LOGGER
-#include <rt_logger/rt_logger.h>
-using namespace rt_logger;
-#endif
-
 using namespace wolf_controller_utils;
 using namespace wolf_estimation;
 using namespace wolf_wbid;
@@ -112,12 +105,11 @@ StateEstimator::StateEstimator(StateMachine::Ptr state_machine, QuadrupedRobot::
   gt_angular_velocity_= Eigen::Vector3d::Zero();
   gt_linear_acceleration_ = Eigen::Vector3d::Zero();
   terrain_normal_ << 0,0,1;
-  imu_orientation_.normalize();
+  imu_orientation_.setIdentity();
   imu_gyroscope_.setZero();
   imu_accelerometer_.setZero();
   contact_computation_active_ = false;
   estimated_z_ = 0.0;
-  base_height_world_logger_ = 0.0;
 
   for(unsigned int i=0;i<contact_names.size();i++)
   {
@@ -146,7 +138,6 @@ StateEstimator::StateEstimator(StateMachine::Ptr state_machine, QuadrupedRobot::
   // Contact force estimation reset
   PRINT_INFO_NAMED(CLASS_NAME, "Initializing force estimator");
   force_estimation_ = std::make_shared<ForceEstimatorMomentumBased>(robot_model_,1.0/period_);
-  //force_estimation_ = std::make_shared<XBot::Cartesian::Utils::ForceEstimation>(robot_model_->getXBotModel());
 
   // Contact estimation reset
   std::vector<int> dofs = {0,1,2}; // x y z
@@ -183,13 +174,6 @@ StateEstimator::StateEstimator(StateMachine::Ptr state_machine, QuadrupedRobot::
                      "No limb mapping for contact '" << contact_names[i]
                      << "'. Skipping force estimation for this contact.");
   }
-#ifdef RT_LOGGER
-  PRINT_INFO_NAMED(CLASS_NAME, "Registering RT logger publishers");
-  RtLogger::getLogger().addPublisher(TOPIC(floating_base_position)   ,floating_base_position_);
-  RtLogger::getLogger().addPublisher(TOPIC(floating_base_rpy     )   ,floating_base_rpy_);
-  RtLogger::getLogger().addPublisher(TOPIC(floating_base_velocity)   ,floating_base_velocity_);
-  RtLogger::getLogger().addPublisher(TOPIC(base_height           )   ,base_height_world_logger_);
-#endif
 }
 
 void StateEstimator::reset()
@@ -203,7 +187,7 @@ void StateEstimator::reset()
   gt_linear_velocity_ = Eigen::Vector3d::Zero();
   gt_angular_velocity_= Eigen::Vector3d::Zero();
   gt_linear_acceleration_ = Eigen::Vector3d::Zero();
-  imu_orientation_.normalize();
+  imu_orientation_.setIdentity();
   imu_gyroscope_.setZero();
   imu_accelerometer_.setZero();
   estimated_z_ = 0.0;
@@ -752,7 +736,6 @@ void StateEstimator::updateFloatingBase(const double& period)
     break;
   };
 
-  base_height_world_logger_ = floating_base_position_(2);
 
   // Finally update the floating base with the full pose and velocities
   floating_base_pose_.translation() = floating_base_position_;

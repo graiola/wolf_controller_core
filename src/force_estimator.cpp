@@ -70,7 +70,6 @@ ForceTorqueSensor::ConstPtr ForceEstimator::add_link(std::string name,
   // make virtual sensor and task info struct
   TaskInfo t;
   t.link_name = name;
-  static int id = -1;
   t.sensor = std::make_shared<ForceTorqueSensor>();
   t.dofs = dofs;
 

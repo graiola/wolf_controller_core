@@ -15,17 +15,23 @@
 #include <wolf_wbid/core/quadruped_robot_rbdl.h>
 
 #include <stdexcept>
-
-// RT GUI
-#ifdef RT_GUI
-#include <rt_gui_ros/rt_gui_client.h>
-using namespace rt_gui;
-#endif
-
 using namespace wolf_controller_utils;
 using namespace wolf_wbid;
 
 namespace wolf_controller {
+
+namespace {
+std::atomic<bool> process_core_claimed{false};
+}
+
+struct ControllerCore::ProcessLease {
+  ProcessLease() {
+    bool expected = false;
+    if (!process_core_claimed.compare_exchange_strong(expected, true, std::memory_order_acq_rel))
+      throw std::logic_error("Only one WoLF ControllerCore is supported per process; run each robot in a separate process, including Gazebo");
+  }
+  ~ProcessLease() { process_core_claimed.store(false, std::memory_order_release); }
+};
 
 std::vector<std::string> _dof_names = {}; // To be loaded from the robot model
 std::vector<std::string> _cartesian_names = {"x","y","z","roll","pitch","yaw"}; // This is our standard cartesian dofs order
@@ -37,7 +43,6 @@ double _period = 0.001;
 std::string _robot_name         = "";
 std::string _robot_model_name   = "";
 std::string _tf_prefix          = "";
-std::string _rt_gui_group       = "";
 
 std::string enumToString(ControllerCore::mode_t mode)
 {
@@ -60,7 +65,8 @@ std::string enumToString(ControllerCore::mode_t mode)
 }
 
 ControllerCore::ControllerCore()
-  :current_mode_(WPG)
+  :process_lease_(std::make_unique<ProcessLease>())
+  ,current_mode_(WPG)
   ,requested_mode_(WPG)
   ,previous_mode_(WPG)
   ,posture_(DOWN)
@@ -80,10 +86,6 @@ bool ControllerCore::init(const double& period, const std::string& urdf, const s
   robot_name_ = robot_name;
 
   _robot_name = robot_name_;
-  if(_robot_name.empty())
-    _rt_gui_group = "controller";
-  else
-    _rt_gui_group = "controller/"+_robot_name;
 
   // Create the robot model
   robot_model_ = std::make_shared<wolf_wbid::QuadrupedRobotRBDL>(robot_name,urdf,srdf);
@@ -122,7 +124,7 @@ bool ControllerCore::init(const double& period, const std::string& urdf, const s
   des_joint_efforts_.fill(0.0);
   des_joint_efforts_impedance_.fill(0.0);
   des_joint_efforts_solver_.fill(0.0);
-  imu_orientation_.normalize();
+  imu_orientation_.setIdentity();
   imu_gyroscope_.fill(0.0);
   imu_accelerometer_.fill(0.0);
   imu_gyroscope_filt_.fill(0.0);
@@ -172,14 +174,6 @@ bool ControllerCore::init(const double& period, const std::string& urdf, const s
   for(unsigned int i=0;i<joint_velocities_.size();i++)
     velocity_lims_failures_cnt_.push_back(std::make_shared<Counter>(static_cast<int>(std::ceil(0.5 / period_))));
 
-#ifdef RT_GUI
-  // create interface
-  RtGuiClient::getIstance().init("/wolf_rviz","wolf_controller_gui");
-  RtGuiClient::getIstance().addLabel(std::string(wolf_controller::_rt_gui_group),std::string("Control mode"),&mode_string_);
-  RtGuiClient::getIstance().addTrigger(std::string(wolf_controller::_rt_gui_group),std::string("Stand up"),std::bind(&wolf_controller::ControllerCore::standUp,this,true));
-  RtGuiClient::getIstance().addTrigger(std::string(wolf_controller::_rt_gui_group),std::string("Stand down"),std::bind(&wolf_controller::ControllerCore::standUp,this,false));
-  RtGuiClient::getIstance().addTrigger(std::string(wolf_controller::_rt_gui_group),std::string("Emergency stop"),std::bind(&wolf_controller::ControllerCore::emergencyStop,this));
-#endif
 
   PRINT_INFO_NAMED(CLASS_NAME,"Initialization done!");
 
@@ -705,7 +699,7 @@ void ControllerCore::update(const double& dt)
   // Saturate desired joint efforts
   robot_model_->clampJointEfforts(des_joint_efforts_);
 
-  // To visualize in RT_GUI
+  // Publish the current mode in controller status.
   mode_string_ = getModeAsString();
 }
 

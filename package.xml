@@ -9,18 +9,16 @@
 
   <license>MIT</license>
 
-    <buildtool_depend condition="$ROS_VERSION == 2">ament_cmake</buildtool_depend>
-    <buildtool_depend condition="$ROS_VERSION == 1">catkin</buildtool_depend>
+  <buildtool_depend>ament_cmake</buildtool_depend>
 
-    <depend>wolf_wbid</depend>
-    <depend>wolf_estimation</depend>
-    <depend>wolf_controller_utils</depend>
-    <depend condition="$rt_gui_ros_FOUND == True">rt_gui_ros</depend>
-    <depend condition="$rt_logger_FOUND == True">rt_logger</depend>
+  <depend>wolf_wbid</depend>
+  <depend>wolf_estimation</depend>
+  <depend>wolf_controller_utils</depend>
 
-    <export>
-      <build_type condition="$ROS_VERSION == 2">ament_cmake</build_type>
-      <build_type condition="$ROS_VERSION == 1">catkin</build_type>
-    </export>
+  <depend>eigen</depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
 
 </package>

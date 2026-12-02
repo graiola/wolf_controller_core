@@ -135,8 +135,6 @@ public:
 
   void setStepReflexMaxRetraction(const double &max);
 
-  void setLoggerSuffix(const std::string& suffix);
-
 protected:
 
   /** @brief Internal time variable */
@@ -189,9 +187,6 @@ private:
   TrajectoryReflex::Ptr reflex_;
   bool compute_reflex_trajectory_;
   bool activate_step_reflex_;
-#ifdef RT_LOGGER
-  bool logger_registered_;
-#endif
 };
 
 } // namespace

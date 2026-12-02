@@ -40,6 +40,11 @@ class ControllerAnomalyState;
 
 class ControllerCore
 {
+private:
+  // Declared first so the lease survives until every runtime member is destroyed.
+  struct ProcessLease;
+  std::unique_ptr<ProcessLease> process_lease_;
+
 public:
 
   // State machine friend classes
@@ -74,6 +79,8 @@ public:
 
   /** @brief Constructor function */
   ControllerCore();
+  ControllerCore(const ControllerCore&) = delete;
+  ControllerCore& operator=(const ControllerCore&) = delete;
 
   /** @brief Destructor function */
   ~ControllerCore();

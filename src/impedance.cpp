@@ -5,6 +5,7 @@
  * @brief This file contains the impedance gains generator
  */
 
+#include <cassert>
 #include "wolf_controller_core/impedance.h"
 
 using namespace wolf_wbid;
