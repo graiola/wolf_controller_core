@@ -617,24 +617,17 @@ bool ControllerCore::performSafetyChecks()
     ok = false;
   }
 
-  // Check if the current joint velocities (only legs for the moment) are valid otherwise set robot state to anomaly
-  std::vector<bool>&& checks = robot_model_->checkJointVelocities(joint_velocities_);
-  auto leg_names = robot_model_->getLegNames();
-  for(unsigned int j=0;j<leg_names.size();j++)
-  {
-    auto joints_idx = robot_model_->getLimbJointsIds(leg_names[j]);
-    for(unsigned int i=0;i<joints_idx.size();i++)
-    {
-      if(checks[joints_idx[i]])
-        velocity_lims_failures_cnt_[joints_idx[i]]->increase();
+  // Use the existing sustained-overspeed fault path for every actuated limb.
+  const auto violations = robot_model_->checkJointVelocities(joint_velocities_);
+  for (const auto& limb : robot_model_->getLimbNames()) {
+    for (const auto index : robot_model_->getLimbJointsIds(limb)) {
+      auto& counter = *velocity_lims_failures_cnt_[index];
+      if (violations[index])
+        counter.increase();
       else
-        velocity_lims_failures_cnt_[joints_idx[i]]->reset();
-      if(velocity_lims_failures_cnt_[joints_idx[i]]->upperLimitReached())
-      {
+        counter.reset();
+      if (counter.upperLimitReached())
         ok = false;
-        auto names = robot_model_->getEnabledJointNames();
-        //ROS_WARN_STREAM_THROTTLE_NAMED(THROTTLE_SEC,CLASS_NAME,"Reached joint velocity limit "<<names[joints_idx[i]]);
-      }
     }
   }
 
@@ -659,7 +652,7 @@ bool ControllerCore::updateSolver(const Eigen::VectorXd& des_joint_positions)
   //impedance_->startInertiaCompensation(false);
 
   // Get the solver solution
-  if(!id_prob_->solve(des_joint_efforts_solver_))
+  if(!id_prob_->solve(des_joint_efforts_solver_, period_))
   {
     //ROS_WARN_THROTTLE_NAMED(THROTTLE_SEC,CLASS_NAME,"Failed to solve!");
     return false;

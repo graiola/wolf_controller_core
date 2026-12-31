@@ -254,6 +254,7 @@ void ControllerActiveState::onEntry(StateMachine *state_machine)
 
   ControllerCore* controller = state_machine->getController();
   controller->id_prob_->resetCartesianReferences();
+  controller->id_prob_->setArmReferencesEnabled(true);
   controller->foot_holds_planner_->reset();
   controller->com_planner_->reset();
   controller->state_estimator_->startContactComputation();
@@ -261,7 +262,7 @@ void ControllerActiveState::onEntry(StateMachine *state_machine)
 
 void ControllerActiveState::onExit(StateMachine *state_machine)
 {
-
+  state_machine->getController()->id_prob_->setArmReferencesEnabled(false);
 }
 
 /////////////////////////////////// STANDING DOWN ///////////////////////////////////////////

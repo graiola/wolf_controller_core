@@ -25,6 +25,8 @@ Each ANOMALY update selects posture DOWN before it can expose IDLE. A fresh
 stand-up request after that visible IDLE transition survives the deferred
 fault-exit callback; requests made during a fault cannot carry UP into recovery.
 Reasserting the current state preserves any pending exit/entry callbacks.
+The sustained joint-overspeed check covers all actuated limbs using the URDF
+velocity limits, including configured arm joints.
 
 The Eigen-only regression test `test/contact_force_frames_test.cpp` checks that
 contact translation has no effect and that world rotation is applied correctly.
