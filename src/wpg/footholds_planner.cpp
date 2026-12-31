@@ -409,8 +409,7 @@ void FootholdsPlanner::calculateBasePosition(const double& period, const Eigen::
   hf_base_linear_velocity_ref_(1) = f * base_linear_velocity_cmd_y_ * base_linear_velocity_scale_y_;
   hf_base_linear_velocity_ref_(2) = base_linear_velocity_cmd_z_ * base_linear_velocity_scale_z_;
 
-  //for(unsigned int i=0;i<3;i++)
-  //  hf_base_linear_velocity_(i) = secondOrderFilter(hf_base_linear_velocity_(i),hf_base_linear_velocity_filt_(i),hf_base_linear_velocity_ref_(i),GAIN); //FIXME hardcoded gain, it should be based on the sampling time
+  // Filter reference velocity using the actual controller update period.
 
   linear_velocity_filter_.setTimeStep(period);
   hf_base_linear_velocity_ = linear_velocity_filter_.process(hf_base_linear_velocity_ref_);
@@ -503,11 +502,11 @@ void FootholdsPlanner::setInitialOffsets()
       robot_model_->getPose(robot_model_->getStandUpJointPostion(),gait_generator_->getFootNames()[i],robot_model_->getBaseLinkName(),tmp_affine3d_1_); // base_T_foot
       robot_model_->getPose(robot_model_->getStandUpJointPostion(),hips_names[i],robot_model_->getBaseLinkName(),tmp_affine3d_); // base_T_hip
       tmp_matrix3d_ = robot_model_->getBaseRotationInHf(); // hf_R_base_
-      // initial hip positions, we assume the base starts horizontal (TODO)
+      // Nominal stand-up offsets assume a level base: use an identity rotation.
       tmp_matrix3d_.setIdentity();
       // initial feet offsets in the horizontal frame
       hf_X_initial_footholds_[i] = tmp_matrix3d_ * tmp_affine3d_1_.translation(); // base_X_foot
-      // initial hip positions, we assume the base starts horizontal (TODO)
+      // Nominal hip offsets use the same level-base assumption.
       hf_X_initial_hips_[i] = tmp_affine3d_.translation(); //base_X_hip
     }
 
