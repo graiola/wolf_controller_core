@@ -489,6 +489,7 @@ void ControllerCore::updateStateEstimator(const double& dt)
 
   const std::vector<std::string>& foot_names = robot_model_->getFootNames();
   const auto state = state_machine_->getCurrentState();
+  const bool coupled = state == StateMachine::ACTIVE && current_mode_ == EXT && id_prob_->hasCoupledReference();
   for(unsigned int i = 0; i<foot_names.size(); i++)
   {
     state_estimator_->setDesiredContactForce(foot_names[i],des_contact_forces_[i].head(3));
@@ -498,7 +499,11 @@ void ControllerCore::updateStateEstimator(const double& dt)
       const bool wpg = (current_mode_ == WPG && state == StateMachine::ACTIVE) ||
                        state == StateMachine::STANDING_DOWN;
       const bool seeking = wpg && gait_generator_->isSeekingTouchdown(foot);
-      state_estimator_->setFootUnloading(foot, wpg && gait_generator_->isSwinging(foot) && !seeking);
+      // Use the active gait's swing phase to select force hysteresis. The
+      // phase cannot directly set the estimator's measured contact state.
+      const bool unloading = coupled ? !id_prob_->coupledContactPlan()[i]
+                                     : wpg && gait_generator_->isSwinging(foot) && !seeking;
+      state_estimator_->setFootUnloading(foot, unloading);
       // A foot may unload while remaining in stance on uneven ground. Let
       // measured light contact rebuild support before requiring loaded force.
       const bool unconfirmed_stance = wpg && gait_generator_->isInStance(foot) &&
