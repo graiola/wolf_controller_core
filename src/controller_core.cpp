@@ -562,21 +562,20 @@ void ControllerCore::updateWpg(const double& dt, bool update_body_references)
     updateBaseReferences(com_planner_->getComPosition(), com_planner_->getComVelocity(),
                          foot_holds_planner_->getBaseRotationReference());
 
-  // Set the references to the feet based on their current state: Stance/Swing
-  for(unsigned int i = 0; i<foot_names.size(); i++)
-  {
-    id_prob_->setFootReference(foot_names[i],gait_generator_->getReference(foot_names[i]),gait_generator_->getReferenceDot(foot_names[i]),
-                               WORLD_FRAME_NAME);
-    if(gait_generator_->isSwinging(foot_names[i]))
-    {
-      id_prob_->swingWithFoot(foot_names[i],robot_model_->getBaseLinkName());
-      //ROS_DEBUG_STREAM_NAMED(CLASS_NAME,"Swinging: "<< foot_names[i]);
+  // The arm WPG stack converts each reference in the foot task's current frame.
+  const bool has_arm = robot_model_->getNumberArms() > 0;
+  for (const auto& foot : foot_names) {
+    const auto set_reference = [&] {
+      id_prob_->setFootReference(foot, gait_generator_->getReference(foot),
+                                 gait_generator_->getReferenceDot(foot), WORLD_FRAME_NAME);
+    };
+    if (!has_arm) set_reference();
+    if (gait_generator_->isSwinging(foot)) {
+      id_prob_->swingWithFoot(foot, robot_model_->getBaseLinkName());
+    } else {
+      id_prob_->stanceWithFoot(foot, WORLD_FRAME_NAME);
     }
-    else
-    {
-      id_prob_->stanceWithFoot(foot_names[i],WORLD_FRAME_NAME);
-      //ROS_DEBUG_STREAM_NAMED(CLASS_NAME,"Stance: "<< foot_names[i]);
-    }
+    if (has_arm) set_reference();
   }
 }
 
