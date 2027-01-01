@@ -408,6 +408,8 @@ public:
          */
   wolf_wbid::IDProblem* getIDProblem() const;
 
+  bool appliedInverseDynamics() const;
+
   /**
          * @brief Get the gait generator pointer
          */
@@ -481,6 +483,7 @@ private:
   Impedance::Ptr impedance_;
   /** @brief Dynamic problem formulation */
   wolf_wbid::IDProblem::UniquePtr id_prob_;
+  bool inverse_dynamics_applied_{false};
   /** @brief Desired contact forces */
   std::vector<Eigen::Vector6d> des_contact_forces_;
   /** @brief Desired contact forces */

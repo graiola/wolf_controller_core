@@ -511,6 +511,14 @@ void StateEstimator::updateContactState(double period)
     force_estimation_->update();
   }
 
+  // A perched body transfers weight to the feet in the stand-up loading
+  // phase. Use the same light-support load that WBID expects as its floor
+  // until the body rises. Walking uses the configured loaded threshold.
+  double threshold = contact_force_th_;
+  if (confirm_model_contacts_ && state_machine_->getCurrentState() == StateMachine::STANDING_UP) {
+    threshold = std::min(threshold, 0.1 * GRAVITY * robot_model_->getMass() / N_LEGS);
+  }
+
   // Update contact state for the feet
   const std::vector<std::string>& foot_names = robot_model_->getFootNames();
   for(unsigned int i=0; i<foot_names.size(); i++)
@@ -540,7 +548,7 @@ void StateEstimator::updateContactState(double period)
     if (confirm_model_contacts_) {
       const auto force = contact_forces_[foot_names[i]].dot(terrain_normal_);
       contact_states_[foot_names[i]] = contact_confirmation_.at(foot_names[i]).update(
-        force, contact_force_th_, period);
+        force, threshold, period);
     } else if(contact_computation_active_)
     {
       // If we don't have a measurement of the contact states, estimate them with a threshold

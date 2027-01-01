@@ -670,13 +670,8 @@ bool ControllerCore::updateSolver(const Eigen::VectorXd& des_joint_positions)
   //impedance_->startInertiaCompensation(false);
 
   // Give arm limit projection the measured speeds, before filtering for task feedback.
-  if(!id_prob_->solve(des_joint_efforts_solver_, period_, joint_velocities_))
-  {
-    //ROS_WARN_THROTTLE_NAMED(THROTTLE_SEC,CLASS_NAME,"Failed to solve!");
-    return false;
-  }
-  else
-    return true;
+  inverse_dynamics_applied_ = id_prob_->solve(des_joint_efforts_solver_, period_, joint_velocities_);
+  return inverse_dynamics_applied_;
 }
 
 void ControllerCore::update(const double& dt)
@@ -685,6 +680,7 @@ void ControllerCore::update(const double& dt)
   arm_joints_clear_of_stops_.store(id_prob_->armJointsClearOfStops(joint_positions_));
 
   // Reset control values
+  inverse_dynamics_applied_ = false;
   des_joint_efforts_impedance_.fill(0.0);
   des_joint_efforts_solver_.fill(0.0);
   des_joint_efforts_.fill(0.0);
@@ -794,6 +790,11 @@ double ControllerCore::getBaseAngularVelocityCmdYaw()
 IDProblem* ControllerCore::getIDProblem() const
 {
   return id_prob_.get();
+}
+
+bool ControllerCore::appliedInverseDynamics() const
+{
+  return inverse_dynamics_applied_;
 }
 
 GaitGenerator* ControllerCore::getGaitGenerator() const
