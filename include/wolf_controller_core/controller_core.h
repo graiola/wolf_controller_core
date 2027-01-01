@@ -8,6 +8,8 @@
 
 // STD
 #include <atomic>
+#include <array>
+#include <optional>
 #include <thread>
 #include <chrono>
 #include <memory>
@@ -456,6 +458,8 @@ private:
   /** @brief Control period */
   double period_;
   /** @brief Joint positions */
+  std::array<std::optional<double>, N_LEGS> coupled_stance_foot_height_;
+  std::array<bool, N_LEGS> coupled_foot_lifted_{};
   Eigen::VectorXd joint_positions_;
   /** @brief Initial joint positions */
   Eigen::VectorXd joint_positions_init_;

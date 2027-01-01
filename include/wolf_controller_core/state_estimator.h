@@ -92,7 +92,7 @@ public:
 
     void setContactThreshold(const double& th);
     void confirmModelContacts(bool enabled);
-    void allowContactPreload(const std::string& foot);
+    void allowContactPreload(const std::string& foot, bool allow = true);
     void setFootUnloading(const std::string& foot, bool unloading);
 
     const Eigen::Affine3d& getFloatingBasePose() const;

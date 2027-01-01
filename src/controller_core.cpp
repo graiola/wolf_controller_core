@@ -499,11 +499,29 @@ void ControllerCore::updateStateEstimator(const double& dt)
       const bool wpg = (current_mode_ == WPG && state == StateMachine::ACTIVE) ||
                        state == StateMachine::STANDING_DOWN;
       const bool seeking = wpg && gait_generator_->isSeekingTouchdown(foot);
-      // Use the active gait's swing phase to select force hysteresis. The
-      // phase cannot directly set the estimator's measured contact state.
-      const bool unloading = coupled ? !id_prob_->coupledContactPlan()[i]
-                                     : wpg && gait_generator_->isSwinging(foot) && !seeking;
-      state_estimator_->setFootUnloading(foot, unloading);
+      if (coupled) {
+        const double height = terrain_estimator_->getTerrainOrientationWorld().col(2).dot(
+            robot_model_->getFootPoseInWorld(foot).translation());
+        auto& stance_height = coupled_stance_foot_height_[i];
+        auto& lifted = coupled_foot_lifted_[i];
+        if (id_prob_->coupledContactPlan()[i]) {
+          stance_height = std::isfinite(height) ? std::optional<double>(height) : std::nullopt;
+          lifted = false;
+          state_estimator_->allowContactPreload(foot, false);
+        } else {
+          // A foot can unload before it leaves the ground. Keep light-load
+          // hysteresis at its last stance height and narrow it after it rises.
+          constexpr double liftoff_height = 0.003;
+          const bool height_available = stance_height && std::isfinite(height);
+          lifted = lifted || (height_available && height - *stance_height >= liftoff_height);
+          state_estimator_->allowContactPreload(foot, height_available && !lifted && state_estimator_->getContact(foot));
+        }
+        state_estimator_->setFootUnloading(foot, lifted);
+        continue;
+      }
+      coupled_stance_foot_height_[i].reset();
+      coupled_foot_lifted_[i] = false;
+      state_estimator_->setFootUnloading(foot, wpg && gait_generator_->isSwinging(foot) && !seeking);
       // A foot may unload while remaining in stance on uneven ground. Let
       // measured light contact rebuild support before requiring loaded force.
       const bool unconfirmed_stance = wpg && gait_generator_->isInStance(foot) &&

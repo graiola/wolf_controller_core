@@ -324,11 +324,11 @@ void StateEstimator::confirmModelContacts(bool enabled)
     enabled ? 8.0 : ForceEstimatorMomentumBased::DEFAULT_OBS_BW);
 }
 
-void StateEstimator::allowContactPreload(const std::string& foot)
+void StateEstimator::allowContactPreload(const std::string& foot, bool allow)
 {
   // Give the whole-body solver time to transfer load after a light contact
   // has been measured, without latching support at the lower load indefinitely.
-  contact_preload_time_.at(foot) = 0.05;
+  contact_preload_time_.at(foot) = allow ? 0.05 : 0.0;
 }
 
 void StateEstimator::setFootUnloading(const std::string& foot, bool unloading)

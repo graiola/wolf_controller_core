@@ -347,6 +347,7 @@ void ControllerActiveState::updateStateMachine(StateMachine* state_machine, cons
       // complete coupled policy active until it has landed all four feet.
       const bool supported = controller->id_prob_->coupledReferenceIsStance() &&
                              controller->state_estimator_->areAllFeetInContact();
+      controller->id_prob_->holdCoupledBaseHeight(supported);
       coupled_stop_support_time_ = supported ? coupled_stop_support_time_ + dt : 0.0;
       coupled_stop_wait_time_ += dt;
       if (coupled_stop_support_time_ < stand_down_support_confirmation) {
@@ -364,6 +365,7 @@ void ControllerActiveState::updateStateMachine(StateMachine* state_machine, cons
     }
     state_machine->setCurrentState(StateMachine::STANDING_DOWN);
   } else {
+    if (coupled_stop_wait_time_ > 0.0) controller->id_prob_->holdCoupledBaseHeight(false);
     coupled_stop_wait_time_ = coupled_stop_support_time_ = 0.0;
   }
 }
