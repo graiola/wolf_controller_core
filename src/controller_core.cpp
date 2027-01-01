@@ -542,7 +542,7 @@ void ControllerCore::reset()
   current_mode_ = requested_mode_ = previous_mode_ = WPG;
 }
 
-void ControllerCore::updateWpg(const double &dt)
+void ControllerCore::updateWpg(const double& dt, bool update_body_references)
 {
   const std::vector<std::string>& foot_names = robot_model_->getFootNames();
 
@@ -558,7 +558,9 @@ void ControllerCore::updateWpg(const double &dt)
   //com_planner_->update(dt);
 
   // Update the base references based on the com desired position
-  updateBaseReferences(com_planner_->getComPosition(),com_planner_->getComVelocity(),foot_holds_planner_->getBaseRotationReference());
+  if (update_body_references)
+    updateBaseReferences(com_planner_->getComPosition(), com_planner_->getComVelocity(),
+                         foot_holds_planner_->getBaseRotationReference());
 
   // Set the references to the feet based on their current state: Stance/Swing
   for(unsigned int i = 0; i<foot_names.size(); i++)
@@ -582,8 +584,21 @@ void ControllerCore::updateBaseReferences(const Eigen::Vector3d &com_pos_ref, co
 {
   // Set the pose reference for the waist
   id_prob_->setWaistReference(orientation_ref,com_pos_ref.z(),com_vel_ref.z());
-  // Set the velocity and position reference for the CoM in the solver
-  id_prob_->setComReference(com_pos_ref,com_vel_ref);
+  // The WPG expresses the vertical reference at the base origin.
+  // Convert it for the arm profile's CoM task, including moving payload mass.
+  Eigen::Vector3d center_position = com_pos_ref;
+  Eigen::Vector3d center_velocity = com_vel_ref;
+  if (robot_model_->getNumberArms() > 0) {
+    Eigen::Vector3d center_of_mass;
+    Eigen::Vector3d center_of_mass_velocity;
+    Eigen::Vector6d base_twist = Eigen::Vector6d::Zero();
+    robot_model_->getCOM(center_of_mass);
+    robot_model_->getCOMVelocity(center_of_mass_velocity);
+    robot_model_->getVelocityTwist(robot_model_->getBaseLinkName(), base_twist);
+    center_position.z() += center_of_mass.z() - robot_model_->getBasePoseInWorld().translation().z();
+    center_velocity.z() += center_of_mass_velocity.z() - base_twist(2);
+  }
+  id_prob_->setComReference(center_position, center_velocity);
 }
 
 bool ControllerCore::performSafetyChecks()

@@ -565,7 +565,7 @@ private:
          * @brief perform an execution step with the controller's walking pattern generator
          * @param dt control period
          */
-  void updateWpg(const double &dt);
+  void updateWpg(const double& dt, bool update_body_references = true);
 
   /**
          * @brief update base references

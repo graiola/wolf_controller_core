@@ -165,8 +165,8 @@ ControllerStandingUpState::ControllerStandingUpState()
 
 void ControllerStandingUpState::updateStateMachine(StateMachine* state_machine, const double& dt) {
   ControllerCore* controller = state_machine->getController();
-  controller->updateWpg(dt);
   const bool has_arm = controller->robot_model_->getNumberArms() > 0;
+  controller->updateWpg(dt, !has_arm);
   const double ramp_step = has_arm ? dt * (posture_transition_seconds / arm_posture_transition_seconds) : dt;
   const double ramp = ramp_->update(ramp_step);
   double posture_blend = ramp;
@@ -300,8 +300,8 @@ ControllerStandingDownState::ControllerStandingDownState()
 
 void ControllerStandingDownState::updateStateMachine(StateMachine* state_machine, const double& dt) {
   ControllerCore* controller = state_machine->getController();
-  controller->updateWpg(dt);
   const bool has_arm = controller->robot_model_->getNumberArms() > 0;
+  controller->updateWpg(dt, !has_arm);
   const double ramp_step = has_arm ? dt * (posture_transition_seconds / arm_posture_transition_seconds) : dt;
   const double ramp = ramp_->update(ramp_step);
   double stand_down_blend = ramp;
