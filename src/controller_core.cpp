@@ -515,6 +515,7 @@ void ControllerCore::updateStateEstimator(const double& dt)
         auto& lifted = coupled_foot_lifted_[i];
         constexpr double liftoff_height = 0.003;
         constexpr double approach_height = 0.008;
+        constexpr double descending_acquisition_height = 0.015;
         constexpr double descent_from_peak = 0.005;
         const bool height_available = stance_height && std::isfinite(height);
         const double rise = height_available ? height - *stance_height : 0.0;
@@ -537,7 +538,7 @@ void ControllerCore::updateStateEstimator(const double& dt)
           swing_peak = std::max(swing_peak, rise);
           lifted = lifted || (height_available && rise >= liftoff_height);
           const bool descending_to_support = lifted && swing_peak - rise >= descent_from_peak &&
-                                             rise < approach_height;
+                                             rise < descending_acquisition_height;
           state_estimator_->setContactPreload(foot, height_available &&
               ((!lifted && confirmed) || descending_to_support));
         }
