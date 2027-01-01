@@ -26,6 +26,8 @@ constexpr double stand_up_loading_seconds = 0.30;
 constexpr double stand_down_support_confirmation = 0.06;
 constexpr double stand_down_support_wait_limit = 1.0;
 constexpr double coupled_stop_support_wait_limit = 2.0;
+constexpr double coupled_missing_support_limit = 0.08;
+constexpr double park_missing_support_limit = 0.08;
 }
 
 std::string enumToString(StateMachine::states_t state) {
@@ -34,6 +36,7 @@ std::string enumToString(StateMachine::states_t state) {
   case StateMachine::INIT:          return "INIT";
   case StateMachine::STANDING_UP:   return "STANDING_UP";
   case StateMachine::ACTIVE:        return "ACTIVE";
+  case StateMachine::PARKED:        return "PARKED";
   case StateMachine::STANDING_DOWN: return "STANDING_DOWN";
   case StateMachine::ANOMALY:       return "ANOMALY";
   default:                          return "UNKNOWN";
@@ -50,6 +53,7 @@ StateMachine::StateMachine(ControllerCore* controller)
   states_[ACTIVE] = std::make_shared<ControllerActiveState>();
   states_[STANDING_DOWN] = std::make_shared<ControllerStandingDownState>();
   states_[ANOMALY] = std::make_shared<ControllerAnomalyState>();
+  states_[PARKED] = std::make_shared<ControllerParkedState>();
 
 }
 
@@ -336,13 +340,32 @@ void ControllerActiveState::updateStateMachine(StateMachine* state_machine, cons
     state_machine->setCurrentState(StateMachine::ANOMALY);
     return;
   }
+  const bool coupled = controller->current_mode_ == ControllerCore::EXT &&
+                       controller->id_prob_->hasCoupledReference();
+  if (coupled) {
+    const auto& feet = controller->robot_model_->getFootNames();
+    const auto& contact_plan = controller->id_prob_->coupledContactPlan();
+    for (std::size_t index = 0; index < feet.size(); ++index) {
+      auto& missing = coupled_missing_support_time_[index];
+      const bool expects_support = contact_plan[index];
+      const bool measured_support = controller->state_estimator_->getContact(feet[index]);
+      missing = expects_support && !measured_support ? missing + dt : 0.0;
+      if (missing >= coupled_missing_support_limit) {
+        PRINT_WARN_NAMED(state_machine->CLASS_NAME, "Coupled MPC lost scheduled support at " << feet[index]);
+        state_machine->setCurrentState(StateMachine::ANOMALY);
+        return;
+      }
+    }
+  } else {
+    coupled_missing_support_time_.fill(0.0);
+  }
   if (!controller->updateSolver(controller->robot_model_->getStandUpJointPostion()) ||
       !controller->performSafetyChecks()) {
     state_machine->setCurrentState(StateMachine::ANOMALY);
   }
   else if (controller->posture_ == ControllerCore::posture_t::DOWN)
   {
-    if (controller->current_mode_ == ControllerCore::EXT && controller->id_prob_->hasCoupledReference()) {
+    if (coupled) {
       // The planner receives zero velocity while stop is pending. Keep the
       // complete coupled policy active until it has landed all four feet.
       const bool supported = controller->id_prob_->coupledReferenceIsStance() &&
@@ -372,6 +395,7 @@ void ControllerActiveState::updateStateMachine(StateMachine* state_machine, cons
 
 void ControllerActiveState::onEntry(StateMachine *state_machine)
 {
+  coupled_missing_support_time_.fill(0.0);
   coupled_stop_wait_time_ = coupled_stop_support_time_ = 0.0;
   R_.setIdentity();
   vel_.setZero();
@@ -456,7 +480,17 @@ void ControllerStandingDownState::updateStateMachine(StateMachine* state_machine
   if (!controller->updateSolver(controller->des_joint_positions_)) {
     state_machine->setCurrentState(StateMachine::ANOMALY);
   } else if (has_arm ? ramp <= 0.0 : desired_height_ <= EPS) {
-    state_machine->setCurrentState(StateMachine::IDLE);
+    if (controller->poweredParkEnabled()) {
+      if (!controller->state_estimator_->areAllFeetInContact() || !controller->armJointsClearOfStops()) {
+        controller->des_joint_efforts_solver_.setZero();
+        state_machine->setCurrentState(StateMachine::ANOMALY);
+        return;
+      }
+      controller->current_mode_ = controller->requested_mode_ = controller->previous_mode_ = ControllerCore::WPG;
+      state_machine->setCurrentState(StateMachine::PARKED);
+    } else {
+      state_machine->setCurrentState(StateMachine::IDLE);
+    }
   }
 }
 
@@ -482,14 +516,47 @@ void ControllerStandingDownState::onEntry(StateMachine *state_machine)
   const double terrain_height = controller->terrain_estimator_->getTerrainPositionWorld().z();
   stand_down_target_height_ = std::min(
       stand_down_starting_height_, terrain_height + controller->robot_model_->getStandDownHeight());
-  controller->id_prob_->setControlMode(IDProblem::mode_t::WPG);
+  controller->id_prob_->setControlMode(IDProblem::mode_t::WPG,
+      controller->current_mode_ == ControllerCore::EXT && controller->gait_generator_->requiresMeasuredTouchdown());
 }
 
 void ControllerStandingDownState::onExit(StateMachine *state_machine)
 {
   ControllerCore* controller = state_machine->getController();
   ramp_->reset();
-  controller->state_estimator_->stopContactComputation();
+  if (state_machine->getCurrentState() != StateMachine::PARKED) {
+    controller->state_estimator_->stopContactComputation();
+  }
+}
+
+void ControllerParkedState::onEntry(StateMachine* state_machine)
+{
+  settled_duration_ = missing_support_duration_ = 0.0;
+  auto* controller = state_machine->getController();
+  controller->id_prob_->resetCartesianReferences();
+  controller->id_prob_->reportSolveTiming();
+}
+
+void ControllerParkedState::updateStateMachine(StateMachine* state_machine, const double& dt)
+{
+  auto* controller = state_machine->getController();
+  const bool supported = controller->state_estimator_->areAllFeetInContact();
+  missing_support_duration_ = supported ? 0.0 : missing_support_duration_ + dt;
+  if (missing_support_duration_ >= park_missing_support_limit ||
+      !controller->armJointsClearOfStops() ||
+      !controller->updateSolver(controller->robot_model_->getStandDownJointPostion()) ||
+      !controller->performSafetyChecks()) {
+    controller->des_joint_efforts_solver_.setZero();
+    state_machine->setCurrentState(StateMachine::ANOMALY);
+    return;
+  }
+  const bool settled = supported &&
+      controller->id_prob_->armJointSpeedsSettled(controller->joint_velocities_) &&
+      !controller->robot_model_->isRobotFalling(dt);
+  settled_duration_ = settled ? std::min(arm_settling_seconds, settled_duration_ + dt) : 0.0;
+  if (controller->posture_ == ControllerCore::UP && settled_duration_ >= arm_settling_seconds) {
+    state_machine->setCurrentState(StateMachine::STANDING_UP);
+  }
 }
 
 /////////////////////////////////// ANOMALY ///////////////////////////////////////////

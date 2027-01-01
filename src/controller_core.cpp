@@ -344,6 +344,14 @@ void ControllerCore::resetBase()
   requested_mode_ = ControllerCore::mode_t::RESET;
 }
 
+void ControllerCore::enablePoweredPark(bool enabled)
+{
+  if (enabled && (robot_model_->getNumberArms() != 1 || !gait_generator_->requiresMeasuredTouchdown())) {
+    throw std::invalid_argument("Powered park requires an arm and measured foot support");
+  }
+  powered_park_enabled_ = enabled;
+}
+
 void ControllerCore::emergencyStop()
 {
   state_machine_->setCurrentState(StateMachine::ANOMALY);

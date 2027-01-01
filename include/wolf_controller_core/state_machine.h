@@ -83,6 +83,7 @@ private:
   Eigen::Matrix3d R_;
   Eigen::Vector3d pos_;
   Eigen::Vector3d vel_;
+  std::array<double, N_LEGS> coupled_missing_support_time_{};
   double coupled_stop_wait_time_{0.0};
   double coupled_stop_support_time_{0.0};
 };
@@ -114,6 +115,15 @@ public:
   virtual void onExit(StateMachine* state_machine) override;
 };
 
+class ControllerParkedState : public State {
+public:
+  void updateStateMachine(StateMachine* state_machine, const double& dt) override;
+  void onEntry(StateMachine* state_machine) override;
+private:
+  double settled_duration_{0.0};
+  double missing_support_duration_{0.0};
+};
+
 class StateMachine
 {
 public:
@@ -124,7 +134,7 @@ public:
 
   typedef std::shared_ptr<const StateMachine> ConstPtr;
 
-  enum states_t {IDLE,INIT,ANOMALY,STANDING_UP,STANDING_DOWN,ACTIVE,N_STATES=7};
+  enum states_t {IDLE,INIT,ANOMALY,STANDING_UP,STANDING_DOWN,ACTIVE,PARKED,N_STATES};
 
   StateMachine(ControllerCore* controller);
 

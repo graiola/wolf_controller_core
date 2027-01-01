@@ -37,6 +37,7 @@ class ControllerInitState;
 class ControllerIdleState;
 class ControllerStandingUpState;
 class ControllerActiveState;
+class ControllerParkedState;
 class ControllerStandingDownState;
 class ControllerAnomalyState;
 
@@ -56,6 +57,7 @@ public:
   friend class ControllerIdleState;
   friend class ControllerStandingUpState;
   friend class ControllerActiveState;
+  friend class ControllerParkedState;
   friend class ControllerStandingDownState;
   friend class ControllerAnomalyState;
 
@@ -349,6 +351,8 @@ public:
          */
   posture_t getPosture();
   bool armJointsClearOfStops() const { return arm_joints_clear_of_stops_.load(); }
+  void enablePoweredPark(bool enabled);
+  bool poweredParkEnabled() const { return powered_park_enabled_; }
 
   /**
          * @brief switch posture between UP and DOWN
@@ -537,6 +541,7 @@ private:
   mode_t previous_mode_;
   posture_t posture_;
   std::atomic<bool> arm_joints_clear_of_stops_{false};
+  bool powered_park_enabled_{false};
   std::shared_ptr<StateMachine> state_machine_;
 
   /**
