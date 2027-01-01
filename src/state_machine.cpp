@@ -18,6 +18,8 @@ constexpr double posture_transition_seconds = 5.0;
 // The quintic's peak speed is 1.875 times its mean. Double the arm ramp
 // duration so its peak stays below the existing linear ramp's speed.
 constexpr double arm_posture_transition_seconds = 2.0 * posture_transition_seconds;
+constexpr double initialization_seconds = 10.0;
+constexpr double arm_settling_seconds = 0.5;
 }
 
 std::string enumToString(StateMachine::states_t state) {
@@ -109,12 +111,19 @@ ControllerCore *StateMachine::getController()
 /////////////////////////////////// IDLE ///////////////////////////////////////////
 void ControllerIdleState::updateStateMachine(StateMachine* state_machine, const double& dt) {
   ControllerCore* controller = state_machine->getController();
+  if (controller->robot_model_->getNumberArms() > 0) {
+    const bool settled = controller->id_prob_->armJointSpeedsSettled(controller->joint_velocities_) &&
+                         !controller->robot_model_->isRobotFalling(dt);
+    settled_duration_ = settled ? std::min(arm_settling_seconds, settled_duration_ + dt) : 0.0;
+    if (settled_duration_ < arm_settling_seconds) return;
+  }
   if (controller->posture_ == ControllerCore::posture_t::UP)
     state_machine->setCurrentState(StateMachine::INIT);
 }
 
 void ControllerIdleState::onEntry(StateMachine *state_machine)
 {
+  settled_duration_ = 0.0;
   state_machine->getController()->id_prob_->reportSolveTiming();
 }
 
@@ -126,14 +135,27 @@ void ControllerIdleState::onExit(StateMachine* state_machine) {
 /////////////////////////////////// INIT ///////////////////////////////////////////
 ControllerInitState::ControllerInitState()
 {
-  ramp_ = std::make_shared<Ramp>(10.0,Ramp::UP);
+  ramp_ = std::make_shared<Ramp>(initialization_seconds, Ramp::UP);
 }
 
 void ControllerInitState::updateStateMachine(StateMachine* state_machine, const double& dt) {
   ControllerCore* controller = state_machine->getController();
+  if (!controller->id_prob_->checkArmCoastingClearance(controller->joint_velocities_, dt)) {
+    state_machine->setCurrentState(StateMachine::ANOMALY);
+    return;
+  }
   double ramp = ramp_->update(dt);
   controller->des_joint_positions_ = ramp * controller->robot_model_->getStandDownJointPostion() +
       (1.0 - ramp) * controller->joint_positions_init_;
+  const auto arm_blend = samplePostureTransition(ramp, initialization_seconds, 0.0, 1.0);
+  for (const auto& arm : controller->robot_model_->getArmNames()) {
+    for (const auto index : controller->robot_model_->getLimbJointsIds(arm)) {
+      const double initial = controller->joint_positions_init_(index);
+      const double travel = controller->robot_model_->getStandDownJointPostion()(index) - initial;
+      controller->des_joint_positions_(index) = initial + arm_blend.blend * travel;
+      controller->des_joint_velocities_(index) = arm_blend.vertical_velocity * travel;
+    }
+  }
   controller->updateImpedance(controller->des_joint_positions_, controller->des_joint_velocities_);
   if (ramp >= 1.0)
     state_machine->setCurrentState(StateMachine::STANDING_UP);
@@ -300,8 +322,19 @@ ControllerStandingDownState::ControllerStandingDownState()
 void ControllerStandingDownState::updateStateMachine(StateMachine* state_machine, const double& dt) {
   ControllerCore* controller = state_machine->getController();
   const bool has_arm = controller->robot_model_->getNumberArms() > 0;
+  if (has_arm) {
+    controller->foot_holds_planner_->setCmd(FootholdsPlanner::HOLD);
+    controller->gait_generator_->deactivateSwing();
+  }
   controller->updateWpg(dt, !has_arm);
-  const double ramp_step = has_arm ? dt * (posture_transition_seconds / arm_posture_transition_seconds) : dt;
+  if (has_arm && !support_established_) {
+    support_established_ = controller->gait_generator_->areAllFeetInStance() &&
+                           controller->state_estimator_->areAllFeetInContact();
+  }
+  double ramp_step = dt;
+  if (has_arm) {
+    ramp_step = support_established_ ? dt * (posture_transition_seconds / arm_posture_transition_seconds) : 0.0;
+  }
   const double ramp = ramp_->update(ramp_step);
   double stand_down_blend = ramp;
   double vertical_velocity = -controller->foot_holds_planner_->getBaseLinearVelocityCmdZ();
@@ -349,6 +382,7 @@ void ControllerStandingDownState::onEntry(StateMachine *state_machine)
   desired_height_ = 0.0;
   ControllerCore* controller = state_machine->getController();
   controller->joint_positions_init_ = controller->joint_positions_;
+  support_established_ = false;
   stand_down_starting_height_ = controller->getRobotModel()->getCurrentHeight();
   const double terrain_height = controller->terrain_estimator_->getTerrainPositionWorld().z();
   stand_down_target_height_ = std::min(
@@ -370,6 +404,12 @@ void ControllerAnomalyState::updateStateMachine(StateMachine* state_machine, con
   // fresh request after IDLE must survive the deferred ANOMALY exit callback.
   controller->posture_ = ControllerCore::posture_t::DOWN;
   controller->des_joint_positions_ = controller->robot_model_->getStandDownJointPostion();
+  // Keep the existing leg recovery and damp the arm without driving towards a new pose.
+  for (const auto& arm : controller->robot_model_->getArmNames()) {
+    for (const auto index : controller->robot_model_->getLimbJointsIds(arm)) {
+      controller->des_joint_positions_(index) = controller->joint_positions_(index);
+    }
+  }
   controller->updateImpedance(controller->des_joint_positions_, controller->des_joint_velocities_);
   if (!controller->getRobotModel()->isRobotFalling(dt)) {
     state_machine->setCurrentState(StateMachine::IDLE);

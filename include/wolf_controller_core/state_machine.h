@@ -35,6 +35,8 @@ public:
   void updateStateMachine(StateMachine* state_machine, const double& dt) override;
   virtual void onEntry(StateMachine* state_machine) override;
   virtual void onExit(StateMachine* state_machine) override;
+private:
+  double settled_duration_{0.0};
 };
 
 class ControllerInitState : public State {
@@ -92,6 +94,7 @@ private:
   double desired_height_;
   double stand_down_starting_height_;
   double stand_down_target_height_;
+  bool support_established_{false};
 };
 
 class ControllerAnomalyState : public State {
