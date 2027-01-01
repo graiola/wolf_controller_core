@@ -540,10 +540,11 @@ void ControllerCore::updateStateEstimator(const double& dt)
           lifted = lifted || (height_available && rise >= liftoff_height);
           const bool descending_to_support = lifted && swing_peak - rise >= descent_from_peak &&
                                              rise < descending_acquisition_height;
+          // Keep the light band through the reference's descent, including
+          // after the first force confirmation while the foot is still lightly loaded.
           const bool planned_descent = reference.foot_velocity[i].dot(normal) < -0.02;
           state_estimator_->setContactPreload(foot,
-              (height_available && ((!lifted && confirmed) || descending_to_support)) ||
-              (!confirmed && planned_descent));
+              (height_available && ((!lifted && confirmed) || descending_to_support)) || planned_descent);
         }
         state_estimator_->setFootUnloading(foot, lifted);
         continue;
