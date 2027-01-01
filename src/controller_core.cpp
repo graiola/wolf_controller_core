@@ -271,7 +271,8 @@ bool ControllerCore::selectControlMode(const std::string& mode)
   if(mode == "WPG")
     requested_mode_ = ControllerCore::mode_t::WPG;
   else if(mode == "EXT") {
-    if (robot_model_ && robot_model_->getNumberArms() != 0) {
+    if (robot_model_ && robot_model_->getNumberArms() != 0 &&
+        (!id_prob_ || !id_prob_->hasCoupledReference())) {
       PRINT_WARN_NAMED(CLASS_NAME, "EXT requires a supported planner contract for the configured arm");
       return false;
     }
