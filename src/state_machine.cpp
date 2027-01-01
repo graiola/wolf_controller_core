@@ -15,6 +15,9 @@ using namespace wolf_controller_utils;
 
 namespace {
 constexpr double posture_transition_seconds = 5.0;
+// The quintic's peak speed is 1.875 times its mean. Double the arm ramp
+// duration so its peak stays below the existing linear ramp's speed.
+constexpr double arm_posture_transition_seconds = 2.0 * posture_transition_seconds;
 }
 
 std::string enumToString(StateMachine::states_t state) {
@@ -163,13 +166,14 @@ ControllerStandingUpState::ControllerStandingUpState()
 void ControllerStandingUpState::updateStateMachine(StateMachine* state_machine, const double& dt) {
   ControllerCore* controller = state_machine->getController();
   controller->updateWpg(dt);
-  const double ramp = ramp_->update(dt);
   const bool has_arm = controller->robot_model_->getNumberArms() > 0;
+  const double ramp_step = has_arm ? dt * (posture_transition_seconds / arm_posture_transition_seconds) : dt;
+  const double ramp = ramp_->update(ramp_step);
   double posture_blend = ramp;
   double vertical_velocity = controller->foot_holds_planner_->getBaseLinearVelocityCmdZ();
   if (has_arm) {
     const auto sample = samplePostureTransition(
-        ramp, posture_transition_seconds, stand_up_starting_height_, stand_up_target_height_);
+        ramp, arm_posture_transition_seconds, stand_up_starting_height_, stand_up_target_height_);
     posture_blend = sample.blend;
     desired_height_ = sample.height;
     vertical_velocity = sample.vertical_velocity;
@@ -297,13 +301,14 @@ ControllerStandingDownState::ControllerStandingDownState()
 void ControllerStandingDownState::updateStateMachine(StateMachine* state_machine, const double& dt) {
   ControllerCore* controller = state_machine->getController();
   controller->updateWpg(dt);
-  const double ramp = ramp_->update(dt);
   const bool has_arm = controller->robot_model_->getNumberArms() > 0;
+  const double ramp_step = has_arm ? dt * (posture_transition_seconds / arm_posture_transition_seconds) : dt;
+  const double ramp = ramp_->update(ramp_step);
   double stand_down_blend = ramp;
   double vertical_velocity = -controller->foot_holds_planner_->getBaseLinearVelocityCmdZ();
   if (has_arm) {
     const auto sample = samplePostureTransition(
-        1.0 - ramp, posture_transition_seconds, stand_down_starting_height_, stand_down_target_height_);
+        1.0 - ramp, arm_posture_transition_seconds, stand_down_starting_height_, stand_down_target_height_);
     stand_down_blend = sample.blend;
     desired_height_ = sample.height;
     vertical_velocity = sample.vertical_velocity;

@@ -28,6 +28,10 @@ int main()
               end.vertical_velocity == 0.0,
           "An overrun in the final ramp sample must not command below the resting height");
 
+  const auto arm_peak = samplePostureTransition(0.5, 2.0 * duration, standing, resting);
+  require(std::abs(arm_peak.vertical_velocity) <= (standing - resting) / duration,
+          "The longer arm ramp must stay below the legacy linear speed");
+
   double previous_height = standing;
   constexpr double epsilon = 1e-5;
   for (int step = 1; step <= 100; ++step) {
