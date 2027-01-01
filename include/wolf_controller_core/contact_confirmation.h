@@ -21,9 +21,9 @@ public:
       return false;
     }
 
-    // A planted foot can unload as the other feet take weight. Keep the
-    // lower hysteresis bound above the swing observer's residual force.
-    const double release_ratio = unloading ? 1.0 : 0.40;
+    // Keep a lightly loaded planted foot confirmed as the other legs take
+    // weight. Use a narrower hysteresis band during swing unloading.
+    const double release_ratio = unloading ? 0.80 : 0.40;
     constexpr double acquisition_ratio = 1.10;
     const double limit = threshold * (confirmed_ ? release_ratio : acquisition_ratio);
     if (normal_force < limit) {

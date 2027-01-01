@@ -28,8 +28,9 @@ int main() {
       !latch.update(40.0, 25.0, 0.010)) {
     throw std::runtime_error("Contact confirmation accepted invalid or stale input");
   }
-  if (latch.update(12.0, 25.0, 0.001, true)) {
-    throw std::runtime_error("Unloading foot retained low-force support");
+  if (!latch.update(21.0, 25.0, 0.001, true) ||
+      latch.update(19.0, 25.0, 0.001, true)) {
+    throw std::runtime_error("Unloading foot did not apply the narrower hysteresis band");
   }
   latch.reset();
   if (latch.update(26.0, 25.0, 0.010)) {
