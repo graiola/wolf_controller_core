@@ -594,7 +594,7 @@ void ControllerCore::updateBaseReferences(const Eigen::Vector3d &com_pos_ref, co
   // Convert it for the arm profile's CoM task, including moving payload mass.
   Eigen::Vector3d center_position = com_pos_ref;
   Eigen::Vector3d center_velocity = com_vel_ref;
-  if (robot_model_->getNumberArms() > 0) {
+  if (robot_model_->getNumberArms() > 0 || gait_generator_->requiresMeasuredTouchdown()) {
     Eigen::Vector3d center_of_mass;
     Eigen::Vector3d center_of_mass_velocity;
     Eigen::Vector6d base_twist = Eigen::Vector6d::Zero();
@@ -625,7 +625,7 @@ bool ControllerCore::performSafetyChecks()
   if(contact_failures_cnt_->upperLimitReached())
   {
     ok = false;
-    PRINT_WARN_NAMED(CLASS_NAME, "WPG fault: estimated contact lost at all four feet");
+    PRINT_WARN_NAMED(CLASS_NAME, "Lost estimated contact at all four feet");
   }
 
   // Check the base orientation

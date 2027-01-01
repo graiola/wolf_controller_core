@@ -79,7 +79,7 @@
    dcm_target_ = (1.0 - alpha) * dcm_target_ + alpha * dcm_nominal_;
  
    // Compute velocity reference from DCM target
-   if (robot_model_->getNumberArms() > 0) {
+   if (robot_model_->getNumberArms() > 0 || gait_generator_->requiresMeasuredTouchdown()) {
      // Keep the command feed-forward independent of the current tracking error.
      // The WBID velocity task closes the loop on the measured whole-body CoM.
      com_velocity_ref_ = base_velocity_ / gait_generator_->getVelocityFactor();
@@ -98,8 +98,8 @@
    // Initialize reference at support center
    com_position_ref_ << support_polygon_center_(0), support_polygon_center_(1), base_height;
  
-   const bool translating = robot_model_->getNumberArms() > 0 &&
-                            base_velocity_.head<2>().squaredNorm() > 1e-8;
+   const bool world_footholds = robot_model_->getNumberArms() > 0 || gait_generator_->requiresMeasuredTouchdown();
+   const bool translating = world_footholds && base_velocity_.head<2>().squaredNorm() > 1e-8;
    if (translating) {
      if (!was_translating_) walking_com_reference_ = com_position_.head<2>();
      walking_com_reference_ += com_velocity_ref_.head<2>() * dt;

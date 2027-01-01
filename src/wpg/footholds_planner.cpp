@@ -230,9 +230,9 @@ void FootholdsPlanner::calculateFootSteps()
 {
   const std::vector<std::string>& foot_names = robot_model_->getFootNames();
 
-  const bool carries_arm = robot_model_->getNumberArms() > 0;
+  const bool world_footholds = robot_model_->getNumberArms() > 0 || gait_generator_->requiresMeasuredTouchdown();
   Eigen::Vector2d nominal_support_center = Eigen::Vector2d::Zero();
-  if (carries_arm) {
+  if (world_footholds) {
     for (std::size_t foot = 0; foot < foot_names.size(); ++foot) {
       nominal_support_center += hf_X_initial_footholds_[foot].head<2>();
     }
@@ -245,7 +245,7 @@ void FootholdsPlanner::calculateFootSteps()
     //ROS_DEBUG_STREAM_NAMED(CLASS_NAME,"*********");
     //ROS_DEBUG_STREAM_NAMED(CLASS_NAME,"CalculateFootSteps for foot "<<foot_names[i]);
 
-    if (carries_arm && gait_generator_->isLiftOff(foot_names[i])) {
+    if (world_footholds && gait_generator_->isLiftOff(foot_names[i])) {
       const auto& foot = foot_names[i];
       const double swing_duration = 1.0 / gait_generator_->getSwingFrequency(foot);
       const Eigen::Vector2d nominal_offset = hf_X_initial_footholds_[i].head<2>() - nominal_support_center;
@@ -262,7 +262,7 @@ void FootholdsPlanner::calculateFootSteps()
       steps_height_[foot] = step_height_;
       steps_heading_rate_[foot] = 0.0;
     }
-    else if (!carries_arm && gait_generator_->isLiftOff(foot_names[i]))
+    else if (!world_footholds && gait_generator_->isLiftOff(foot_names[i]))
     {
 
       capture_point_delta_[foot_names[i]] = push_recovery_->getDelta(foot_names[i]);
@@ -292,7 +292,7 @@ void FootholdsPlanner::calculateFootSteps()
       //ROS_DEBUG_STREAM_NAMED(CLASS_NAME,"hf_delta_hip_ (Combined): "<<hf_delta_hip_.transpose());
 
     }
-    else if (!carries_arm && gait_generator_->isSwinging(foot_names[i]))
+    else if (!world_footholds && gait_generator_->isSwinging(foot_names[i]))
     {
 
       // 4) Calculate the foothold offset based on the initial feet position (virtual foothold offset)
