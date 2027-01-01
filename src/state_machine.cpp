@@ -329,9 +329,13 @@ void ControllerActiveState::updateStateMachine(StateMachine* state_machine, cons
     break;
   }
 
-  if ((controller->current_mode_ == ControllerCore::WPG &&
-       controller->gait_generator_->hasTouchdownTimeout()) ||
-      !controller->updateSolver(controller->robot_model_->getStandUpJointPostion()) ||
+  if (controller->current_mode_ == ControllerCore::WPG &&
+      controller->gait_generator_->hasTouchdownTimeout()) {
+    PRINT_WARN_NAMED(state_machine->CLASS_NAME, "WPG touchdown search reached its travel limit");
+    state_machine->setCurrentState(StateMachine::ANOMALY);
+    return;
+  }
+  if (!controller->updateSolver(controller->robot_model_->getStandUpJointPostion()) ||
       !controller->performSafetyChecks()) {
     state_machine->setCurrentState(StateMachine::ANOMALY);
   }
@@ -383,6 +387,7 @@ void ControllerStandingDownState::updateStateMachine(StateMachine* state_machine
     support_established_ = require_support ? stable_support_time_ >= stand_down_support_confirmation : feet_supported;
     if (require_support && (controller->gait_generator_->hasTouchdownTimeout() ||
                             support_wait_time_ >= stand_down_support_wait_limit)) {
+      PRINT_WARN_NAMED(state_machine->CLASS_NAME, "Stand-down aborted before stable support");
       state_machine->setCurrentState(StateMachine::ANOMALY);
       return;
     }
@@ -441,6 +446,13 @@ void ControllerStandingDownState::onEntry(StateMachine *state_machine)
   support_established_ = false;
   stable_support_time_ = support_wait_time_ = 0.0;
   stand_down_starting_height_ = controller->getRobotModel()->getCurrentHeight();
+  if (controller->gait_generator_->requiresMeasuredTouchdown()) {
+    // Hold the preceding waist command while waiting for the swing feet.
+    // Switching to the measured height here could step the reference down.
+    Eigen::Affine3d previous_reference;
+    controller->id_prob_->getWaistTask()->getReference(previous_reference);
+    stand_down_starting_height_ = previous_reference.translation().z();
+  }
   const double terrain_height = controller->terrain_estimator_->getTerrainPositionWorld().z();
   stand_down_target_height_ = std::min(
       stand_down_starting_height_, terrain_height + controller->robot_model_->getStandDownHeight());

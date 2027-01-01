@@ -185,6 +185,7 @@ public:
   void requireMeasuredTouchdown(bool enabled);
   bool requiresMeasuredTouchdown() const;
   bool hasTouchdownTimeout() const;
+  bool isSeekingTouchdown(const std::string& foot_name) const;
 
   bool isTrajectoryFinished(const std::string& foot_name);
 

@@ -116,6 +116,7 @@ StateEstimator::StateEstimator(StateMachine::Ptr state_machine, QuadrupedRobot::
     contact_states_[contact_names[i]]   = true;
     contact_forces_[contact_names[i]]  = Eigen::Vector3d::Zero();
     contact_confirmation_.try_emplace(contact_names[i]);
+    contact_preload_time_.try_emplace(contact_names[i], 0.0);
     external_contact_forces_local_[contact_names[i]] = Eigen::Vector3d::Zero();
     world_X_contact_[contact_names[i]] = Eigen::Vector3d::Zero();
     base_X_contact_[contact_names[i]]  = Eigen::Vector3d::Zero();
@@ -200,6 +201,7 @@ void StateEstimator::reset()
     force_estimation_->reset();
   }
   for (auto& entry : contact_confirmation_) entry.second.reset();
+  for (auto& entry : contact_preload_time_) entry.second = 0.0;
 }
 
 void StateEstimator::setEstimationType(const std::string& position_t, const std::string& orientation_t)
@@ -319,6 +321,13 @@ void StateEstimator::confirmModelContacts(bool enabled)
   confirm_model_contacts_ = enabled;
   force_estimation_->setObservationBandwidth(
     enabled ? 8.0 : ForceEstimatorMomentumBased::DEFAULT_OBS_BW);
+}
+
+void StateEstimator::allowContactPreload(const std::string& foot)
+{
+  // Give the whole-body solver time to transfer load after a light contact
+  // has been measured, without latching support at the lower load indefinitely.
+  contact_preload_time_.at(foot) = 0.05;
 }
 
 double StateEstimator::getContactThreshold()
@@ -475,6 +484,7 @@ void StateEstimator::stopContactComputation()
 {
   contact_computation_active_ = false;
   for (auto& entry : contact_confirmation_) entry.second.reset();
+  for (auto& entry : contact_preload_time_) entry.second = 0.0;
 
   //ROS_DEBUG_NAMED(CLASS_NAME,"Stop contact computation: the contact states are forced to TRUE");
 }
@@ -547,8 +557,12 @@ void StateEstimator::updateContactState(double period)
 
     if (confirm_model_contacts_) {
       const auto force = contact_forces_[foot_names[i]].dot(terrain_normal_);
+      auto& preload_time = contact_preload_time_.at(foot_names[i]);
+      const double foot_threshold = preload_time > 0.0
+        ? std::min(threshold, 0.05 * GRAVITY * robot_model_->getMass() / N_LEGS) : threshold;
+      preload_time = valid_period ? std::max(0.0, preload_time - period) : 0.0;
       contact_states_[foot_names[i]] = contact_confirmation_.at(foot_names[i]).update(
-        force, threshold, period);
+        force, foot_threshold, period);
     } else if(contact_computation_active_)
     {
       // If we don't have a measurement of the contact states, estimate them with a threshold

@@ -529,6 +529,11 @@ bool GaitGenerator::hasTouchdownTimeout() const
   });
 }
 
+bool GaitGenerator::isSeekingTouchdown(const std::string& foot_name) const
+{
+  return require_measured_touchdown_ && feet_.at(foot_name).touchdown_search_time > 0.0;
+}
+
 bool GaitGenerator::isTrajectoryFinished(const std::string& foot_name)
 {
   return feet_[foot_name].trajectory->isFinished();

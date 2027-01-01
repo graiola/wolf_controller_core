@@ -487,10 +487,15 @@ void ControllerCore::updateStateEstimator(const double& dt)
   state_estimator_->setImuAccelerometer(imu_accelerometer_filt_);
 
   const std::vector<std::string>& foot_names = robot_model_->getFootNames();
+  const auto state = state_machine_->getCurrentState();
   for(unsigned int i = 0; i<foot_names.size(); i++)
   {
     state_estimator_->setDesiredContactForce(foot_names[i],des_contact_forces_[i].head(3));
     state_estimator_->setDesiredContactState(foot_names[i],des_contact_states_[i]);
+    if ((state == StateMachine::ACTIVE || state == StateMachine::STANDING_DOWN) &&
+        gait_generator_->isSeekingTouchdown(foot_names[i])) {
+      state_estimator_->allowContactPreload(foot_names[i]);
+    }
   }
   state_estimator_->update(dt);
 }
@@ -845,7 +850,8 @@ std::vector<bool>& ControllerCore::getDesiredContactStates()
   for(unsigned int i=0; i<foot_names.size(); i++)
     des_contact_states_[i] = current_mode_ == EXT && id_prob_
         ? id_prob_->isContactEnabled(foot_names[i])
-        : gait_generator_->isInStance(foot_names[i]);
+        : gait_generator_->isInStance(foot_names[i]) ||
+          gait_generator_->isSeekingTouchdown(foot_names[i]);
   //auto ee_names = robot_model_->getEndEffectorNames();
   //for(unsigned int i=foot_names.size(); i<ee_names.size()+foot_names.size(); i++)
   //  des_contact_states_[i] = false;
