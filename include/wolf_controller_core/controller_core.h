@@ -459,6 +459,7 @@ private:
   double period_;
   /** @brief Joint positions */
   std::array<std::optional<double>, N_LEGS> coupled_stance_foot_height_;
+  std::array<double, N_LEGS> coupled_swing_peak_height_{};
   std::array<bool, N_LEGS> coupled_foot_lifted_{};
   Eigen::VectorXd joint_positions_;
   /** @brief Initial joint positions */

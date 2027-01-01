@@ -503,23 +503,41 @@ void ControllerCore::updateStateEstimator(const double& dt)
         const double height = terrain_estimator_->getTerrainOrientationWorld().col(2).dot(
             robot_model_->getFootPoseInWorld(foot).translation());
         auto& stance_height = coupled_stance_foot_height_[i];
+        auto& swing_peak = coupled_swing_peak_height_[i];
         auto& lifted = coupled_foot_lifted_[i];
+        constexpr double liftoff_height = 0.003;
+        constexpr double approach_height = 0.008;
+        constexpr double descent_from_peak = 0.005;
+        const bool height_available = stance_height && std::isfinite(height);
+        const double rise = height_available ? height - *stance_height : 0.0;
+        const bool confirmed = state_estimator_->getContact(foot);
         if (id_prob_->coupledContactPlan()[i]) {
-          stance_height = std::isfinite(height) ? std::optional<double>(height) : std::nullopt;
+          if (confirmed) {
+            stance_height = std::isfinite(height) ? std::optional<double>(height) : std::nullopt;
+          } else {
+            // Use the light-contact acquisition band near the last support
+            // plane until the foot confirms load. Never force contact from
+            // the planned stance or from a position measurement alone.
+            state_estimator_->setContactPreload(foot, height_available && rise < approach_height);
+          }
+          swing_peak = 0.0;
           lifted = false;
-          state_estimator_->allowContactPreload(foot, false);
         } else {
-          // A foot can unload before it leaves the ground. Keep light-load
-          // hysteresis at its last stance height and narrow it after it rises.
-          constexpr double liftoff_height = 0.003;
-          const bool height_available = stance_height && std::isfinite(height);
-          lifted = lifted || (height_available && height - *stance_height >= liftoff_height);
-          state_estimator_->allowContactPreload(foot, height_available && !lifted && state_estimator_->getContact(foot));
+          // The foot can unload before it rises and touch down before the
+          // schedule switches. Use the light-contact band near the support
+          // plane on either edge. Normal force still decides contact.
+          swing_peak = std::max(swing_peak, rise);
+          lifted = lifted || (height_available && rise >= liftoff_height);
+          const bool descending_to_support = lifted && swing_peak - rise >= descent_from_peak &&
+                                             rise < approach_height;
+          state_estimator_->setContactPreload(foot, height_available &&
+              ((!lifted && confirmed) || descending_to_support));
         }
         state_estimator_->setFootUnloading(foot, lifted);
         continue;
       }
       coupled_stance_foot_height_[i].reset();
+      coupled_swing_peak_height_[i] = 0.0;
       coupled_foot_lifted_[i] = false;
       state_estimator_->setFootUnloading(foot, wpg && gait_generator_->isSwinging(foot) && !seeking);
       // A foot may unload while remaining in stance on uneven ground. Let
