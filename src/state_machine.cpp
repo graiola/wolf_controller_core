@@ -25,6 +25,7 @@ constexpr double stand_up_loading_distance = 0.025;
 constexpr double stand_up_loading_seconds = 0.30;
 constexpr double stand_down_support_confirmation = 0.06;
 constexpr double stand_down_support_wait_limit = 1.0;
+constexpr double coupled_stop_support_wait_limit = 2.0;
 }
 
 std::string enumToString(StateMachine::states_t state) {
@@ -341,12 +342,35 @@ void ControllerActiveState::updateStateMachine(StateMachine* state_machine, cons
   }
   else if (controller->posture_ == ControllerCore::posture_t::DOWN)
   {
+    if (controller->current_mode_ == ControllerCore::EXT && controller->id_prob_->hasCoupledReference()) {
+      // The planner receives zero velocity while stop is pending. Keep the
+      // complete coupled policy active until it has landed all four feet.
+      const bool supported = controller->id_prob_->coupledReferenceIsStance() &&
+                             controller->state_estimator_->areAllFeetInContact();
+      coupled_stop_support_time_ = supported ? coupled_stop_support_time_ + dt : 0.0;
+      coupled_stop_wait_time_ += dt;
+      if (coupled_stop_support_time_ < stand_down_support_confirmation) {
+        if (coupled_stop_wait_time_ >= coupled_stop_support_wait_limit) {
+          PRINT_WARN_NAMED(state_machine->CLASS_NAME, "Coupled stop did not recover four-foot support");
+          state_machine->setCurrentState(StateMachine::ANOMALY);
+        }
+        return;
+      }
+      // WPG did not own the last footsteps. Seed its hold from the current
+      // loaded foot positions and CoM before it takes over the lowering ramp.
+      controller->foot_holds_planner_->reset();
+      controller->foot_holds_planner_->initializeFeetPosition();
+      controller->com_planner_->reset();
+    }
     state_machine->setCurrentState(StateMachine::STANDING_DOWN);
+  } else {
+    coupled_stop_wait_time_ = coupled_stop_support_time_ = 0.0;
   }
 }
 
 void ControllerActiveState::onEntry(StateMachine *state_machine)
 {
+  coupled_stop_wait_time_ = coupled_stop_support_time_ = 0.0;
   R_.setIdentity();
   vel_.setZero();
   pos_.setZero();

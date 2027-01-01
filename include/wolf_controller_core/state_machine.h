@@ -83,7 +83,8 @@ private:
   Eigen::Matrix3d R_;
   Eigen::Vector3d pos_;
   Eigen::Vector3d vel_;
-
+  double coupled_stop_wait_time_{0.0};
+  double coupled_stop_support_time_{0.0};
 };
 
 class ControllerStandingDownState : public State {
