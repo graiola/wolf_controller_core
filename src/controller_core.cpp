@@ -508,8 +508,8 @@ void ControllerCore::updateStateEstimator(const double& dt)
                        state == StateMachine::STANDING_DOWN;
       const bool seeking = wpg && gait_generator_->isSeekingTouchdown(foot);
       if (coupled) {
-        const double height = terrain_estimator_->getTerrainOrientationWorld().col(2).dot(
-            robot_model_->getFootPoseInWorld(foot).translation());
+        const Eigen::Vector3d normal = terrain_estimator_->getTerrainOrientationWorld().col(2);
+        const double height = normal.dot(robot_model_->getFootPoseInWorld(foot).translation());
         auto& stance_height = coupled_stance_foot_height_[i];
         auto& swing_peak = coupled_swing_peak_height_[i];
         auto& lifted = coupled_foot_lifted_[i];
@@ -520,7 +520,8 @@ void ControllerCore::updateStateEstimator(const double& dt)
         const bool height_available = stance_height && std::isfinite(height);
         const double rise = height_available ? height - *stance_height : 0.0;
         const bool confirmed = state_estimator_->getContact(foot);
-        if (id_prob_->coupledContactPlan()[i]) {
+        const auto& reference = id_prob_->getCoupledReference();
+        if (reference.contact[i]) {
           if (confirmed) {
             stance_height = std::isfinite(height) ? std::optional<double>(height) : std::nullopt;
           } else {
@@ -539,8 +540,10 @@ void ControllerCore::updateStateEstimator(const double& dt)
           lifted = lifted || (height_available && rise >= liftoff_height);
           const bool descending_to_support = lifted && swing_peak - rise >= descent_from_peak &&
                                              rise < descending_acquisition_height;
-          state_estimator_->setContactPreload(foot, height_available &&
-              ((!lifted && confirmed) || descending_to_support));
+          const bool planned_descent = reference.foot_velocity[i].dot(normal) < -0.02;
+          state_estimator_->setContactPreload(foot,
+              (height_available && ((!lifted && confirmed) || descending_to_support)) ||
+              (!confirmed && planned_descent));
         }
         state_estimator_->setFootUnloading(foot, lifted);
         continue;

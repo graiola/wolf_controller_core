@@ -5,6 +5,8 @@
  * @brief This file contains the StateMachine code
  */
 
+#include <cmath>
+
 #include <wolf_controller_core/state_machine.h>
 #include <wolf_controller_core/controller_core.h>
 #include <wolf_controller_core/posture_transition.h>
@@ -27,6 +29,7 @@ constexpr double stand_down_support_confirmation = 0.06;
 constexpr double stand_down_support_wait_limit = 1.0;
 constexpr double coupled_stop_support_wait_limit = 2.0;
 constexpr double coupled_missing_support_limit = 0.08;
+constexpr double coupled_foothold_height_tolerance = 0.025;
 constexpr double park_missing_support_limit = 0.08;
 }
 
@@ -342,14 +345,21 @@ void ControllerActiveState::updateStateMachine(StateMachine* state_machine, cons
   }
   const bool coupled = controller->current_mode_ == ControllerCore::EXT &&
                        controller->id_prob_->hasCoupledReference();
+  bool scheduled_support_confirmed = true;
   if (coupled) {
     const auto& feet = controller->robot_model_->getFootNames();
-    const auto& contact_plan = controller->id_prob_->coupledContactPlan();
+    const auto& reference = controller->id_prob_->getCoupledReference();
+    const Eigen::Vector3d normal = controller->terrain_estimator_->getTerrainOrientationWorld().col(2);
     for (std::size_t index = 0; index < feet.size(); ++index) {
       auto& missing = coupled_missing_support_time_[index];
-      const bool expects_support = contact_plan[index];
-      const bool measured_support = controller->state_estimator_->getContact(feet[index]);
-      missing = expects_support && !measured_support ? missing + dt : 0.0;
+      const auto& foot = feet[index];
+      const double height_error = normal.dot(
+          controller->robot_model_->getFootPoseInWorld(foot).translation() - reference.foot_position[index]);
+      const bool credible_support = controller->state_estimator_->getContact(foot) &&
+                                    std::abs(height_error) <= coupled_foothold_height_tolerance;
+      const bool missing_support = reference.contact[index] && !credible_support;
+      missing = missing_support ? missing + dt : 0.0;
+      scheduled_support_confirmed = scheduled_support_confirmed && !missing_support;
       if (missing >= coupled_missing_support_limit) {
         PRINT_WARN_NAMED(state_machine->CLASS_NAME, "Coupled MPC lost scheduled support at " << feet[index]);
         state_machine->setCurrentState(StateMachine::ANOMALY);
@@ -368,8 +378,7 @@ void ControllerActiveState::updateStateMachine(StateMachine* state_machine, cons
     if (coupled) {
       // The planner receives zero velocity while stop is pending. Keep the
       // complete coupled policy active until it has landed all four feet.
-      const bool supported = controller->id_prob_->coupledReferenceIsStance() &&
-                             controller->state_estimator_->areAllFeetInContact();
+      const bool supported = controller->id_prob_->coupledReferenceIsStance() && scheduled_support_confirmed;
       controller->id_prob_->holdCoupledBaseHeight(supported);
       coupled_stop_support_time_ = supported ? coupled_stop_support_time_ + dt : 0.0;
       coupled_stop_wait_time_ += dt;
