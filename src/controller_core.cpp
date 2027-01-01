@@ -680,6 +680,7 @@ bool ControllerCore::updateSolver(const Eigen::VectorXd& des_joint_positions)
 void ControllerCore::update(const double& dt)
 {
   period_ = dt;
+  arm_joints_clear_of_stops_.store(id_prob_->armJointsClearOfStops(joint_positions_));
 
   // Reset control values
   des_joint_efforts_impedance_.fill(0.0);

@@ -112,6 +112,11 @@ ControllerCore *StateMachine::getController()
 void ControllerIdleState::updateStateMachine(StateMachine* state_machine, const double& dt) {
   ControllerCore* controller = state_machine->getController();
   if (controller->robot_model_->getNumberArms() > 0) {
+    if (!controller->armJointsClearOfStops()) {
+      controller->posture_ = ControllerCore::posture_t::DOWN;
+      settled_duration_ = 0.0;
+      return;
+    }
     const bool settled = controller->id_prob_->armJointSpeedsSettled(controller->joint_velocities_) &&
                          !controller->robot_model_->isRobotFalling(dt);
     settled_duration_ = settled ? std::min(arm_settling_seconds, settled_duration_ + dt) : 0.0;
@@ -404,13 +409,13 @@ void ControllerAnomalyState::updateStateMachine(StateMachine* state_machine, con
   // fresh request after IDLE must survive the deferred ANOMALY exit callback.
   controller->posture_ = ControllerCore::posture_t::DOWN;
   controller->des_joint_positions_ = controller->robot_model_->getStandDownJointPostion();
-  // Keep the existing leg recovery and damp the arm without driving towards a new pose.
+  controller->updateImpedance(controller->des_joint_positions_, controller->des_joint_velocities_);
+  // A fault disables the arm's effort while the existing leg recovery runs.
   for (const auto& arm : controller->robot_model_->getArmNames()) {
     for (const auto index : controller->robot_model_->getLimbJointsIds(arm)) {
-      controller->des_joint_positions_(index) = controller->joint_positions_(index);
+      controller->des_joint_efforts_impedance_(index) = 0.0;
     }
   }
-  controller->updateImpedance(controller->des_joint_positions_, controller->des_joint_velocities_);
   if (!controller->getRobotModel()->isRobotFalling(dt)) {
     state_machine->setCurrentState(StateMachine::IDLE);
   }

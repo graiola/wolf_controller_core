@@ -61,6 +61,8 @@ private:
   TerrainEstimator::Ptr terrain_estimator_;
   Eigen::Vector3d com_velocity_ref_;
   Eigen::Vector3d com_position_ref_;
+  Eigen::Vector2d walking_com_reference_{Eigen::Vector2d::Zero()};
+  bool was_translating_{false};
   Eigen::Vector3d base_velocity_;
   Eigen::Vector3d support_polygon_center_;
   std::vector<Eigen::Vector3d> support_polygon_edges_;

@@ -346,6 +346,7 @@ public:
          * @brief get the posture
          */
   posture_t getPosture();
+  bool armJointsClearOfStops() const { return arm_joints_clear_of_stops_.load(); }
 
   /**
          * @brief switch posture between UP and DOWN
@@ -527,6 +528,7 @@ private:
   std::atomic<mode_t> requested_mode_;
   mode_t previous_mode_;
   posture_t posture_;
+  std::atomic<bool> arm_joints_clear_of_stops_{false};
   std::shared_ptr<StateMachine> state_machine_;
 
   /**

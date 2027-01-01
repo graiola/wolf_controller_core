@@ -230,13 +230,39 @@ void FootholdsPlanner::calculateFootSteps()
 {
   const std::vector<std::string>& foot_names = robot_model_->getFootNames();
 
+  const bool carries_arm = robot_model_->getNumberArms() > 0;
+  Eigen::Vector2d nominal_support_center = Eigen::Vector2d::Zero();
+  if (carries_arm) {
+    for (std::size_t foot = 0; foot < foot_names.size(); ++foot) {
+      nominal_support_center += hf_X_initial_footholds_[foot].head<2>();
+    }
+    nominal_support_center /= foot_names.size();
+  }
+
   for(unsigned int i=0; i<foot_names.size(); i++)
   {
 
     //ROS_DEBUG_STREAM_NAMED(CLASS_NAME,"*********");
     //ROS_DEBUG_STREAM_NAMED(CLASS_NAME,"CalculateFootSteps for foot "<<foot_names[i]);
 
-    if(gait_generator_->isLiftOff(foot_names[i]))
+    if (carries_arm && gait_generator_->isLiftOff(foot_names[i])) {
+      const auto& foot = foot_names[i];
+      const double swing_duration = 1.0 / gait_generator_->getSwingFrequency(foot);
+      const Eigen::Vector2d nominal_offset = hf_X_initial_footholds_[i].head<2>() - nominal_support_center;
+      const Eigen::Vector2d heading_offset =
+          hf_base_angular_velocity_(2) * swing_duration *
+          Eigen::Vector2d(-hf_X_initial_hips_[i].y(), hf_X_initial_hips_[i].x());
+      capture_point_delta_[foot] = push_recovery_->getDelta(foot);
+      const Eigen::Vector2d goal = com_planner_->getComPosition().head<2>() +
+          swing_duration * com_planner_->getComVelocity().head<2>() +
+          world_R_hf_.topLeftCorner<2, 2>() * (nominal_offset + heading_offset + capture_point_delta_[foot]);
+      const Eigen::Vector2d step = goal - robot_model_->getFeetPositionInWorld().at(foot).head<2>();
+      steps_length_[foot] = std::min(step.norm(), step_length_max_.load());
+      steps_heading_[foot] = std::atan2(step.y(), step.x());
+      steps_height_[foot] = step_height_;
+      steps_heading_rate_[foot] = 0.0;
+    }
+    else if (!carries_arm && gait_generator_->isLiftOff(foot_names[i]))
     {
 
       capture_point_delta_[foot_names[i]] = push_recovery_->getDelta(foot_names[i]);
@@ -266,7 +292,7 @@ void FootholdsPlanner::calculateFootSteps()
       //ROS_DEBUG_STREAM_NAMED(CLASS_NAME,"hf_delta_hip_ (Combined): "<<hf_delta_hip_.transpose());
 
     }
-    else if(gait_generator_->isSwinging(foot_names[i]))
+    else if (!carries_arm && gait_generator_->isSwinging(foot_names[i]))
     {
 
       // 4) Calculate the foothold offset based on the initial feet position (virtual foothold offset)
@@ -277,7 +303,8 @@ void FootholdsPlanner::calculateFootSteps()
 
       // 5) Sum everything to obtain the new foothold displacement w.r.t hf
       hf_delta_foot_.setZero();
-      hf_delta_foot_.head(2) =  hf_delta_hip_.head(2) + (hf_X_initial_footholds_[i] - hf_X_current_foothold_).head(2);
+      hf_delta_foot_.head(2) = hf_delta_hip_.head(2) +
+          (hf_X_initial_footholds_[i] - hf_X_current_foothold_).head(2);
 
       //6) Sum the delta for the push recovery
       hf_delta_foot_.head(2) =  hf_delta_foot_.head(2) + capture_point_delta_[foot_names[i]];
@@ -947,6 +974,7 @@ PushRecovery::PushRecovery(FootholdsPlanner* const footholds_planner_ptr)
   footholds_planner_ptr_ = footholds_planner_ptr;
 
   const std::vector<std::string>& foot_names = footholds_planner_ptr_->robot_model_->getFootNames();
+
   for(unsigned int i=0;i<foot_names.size();i++)
     deltas_[foot_names[i]].setZero();
 
