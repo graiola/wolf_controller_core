@@ -20,7 +20,8 @@ int main() {
   }
   wolf_controller::ContactConfirmation latch;
   if (latch.update(26.0, 25.0, 0.010) || latch.update(29.0, 25.0, 0.002) ||
-      !latch.update(29.0, 25.0, 0.003) || !latch.update(26.0, 25.0, 0.001)) {
+      !latch.update(29.0, 25.0, 0.003) || !latch.update(12.0, 25.0, 0.001) ||
+      latch.update(9.0, 25.0, 0.001)) {
     throw std::runtime_error("Contact confirmation did not apply its entry delay and hysteresis");
   }
   if (latch.update(std::nan(""), 25.0, 0.001) || latch.update(40.0, 25.0, 0.021) ||

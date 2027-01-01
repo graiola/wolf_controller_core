@@ -21,9 +21,12 @@ public:
       return false;
     }
 
-    // Treat unloaded samples promptly. Require a small sustained margin to
-    // enter again, so a noisy estimate crossing the boundary cannot rearm it.
-    if (normal_force < threshold || (!confirmed_ && normal_force < 1.10 * threshold)) {
+    // A planted foot can unload as the other feet take weight. Keep the
+    // lower hysteresis bound above the swing observer's residual force.
+    constexpr double release_ratio = 0.40;
+    constexpr double acquisition_ratio = 1.10;
+    const double limit = threshold * (confirmed_ ? release_ratio : acquisition_ratio);
+    if (normal_force < limit) {
       reset();
     } else if (!confirmed_) {
       confirmed_time_ += period;

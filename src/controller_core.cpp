@@ -625,18 +625,18 @@ bool ControllerCore::performSafetyChecks()
   if(contact_failures_cnt_->upperLimitReached())
   {
     ok = false;
-    //ROS_WARN_THROTTLE_NAMED(THROTTLE_SEC,CLASS_NAME,"Lost contacts!");
+    PRINT_WARN_NAMED(CLASS_NAME, "WPG fault: estimated contact lost at all four feet");
   }
 
   // Check the base orientation
   double roll = robot_model_->getBaseRotationInWorldRPY().x();
   double pitch = robot_model_->getBaseRotationInWorldRPY().y();
   if (roll > M_PI_2 || roll < -M_PI_2) {
-    //ROS_WARN_THROTTLE_NAMED(THROTTLE_SEC,CLASS_NAME,"Base roll is beyond limits (-M_PI_2,M_PI_2)");
+    PRINT_WARN_NAMED(CLASS_NAME, "Base roll exceeded the safety limit");
     ok = false;
   }
   if (pitch > M_PI_2 || pitch < -M_PI_2) {
-    //ROS_WARN_THROTTLE_NAMED(THROTTLE_SEC,CLASS_NAME,"Base pitch is beyond limits (-M_PI_2,M_PI_2)");
+    PRINT_WARN_NAMED(CLASS_NAME, "Base pitch exceeded the safety limit");
     ok = false;
   }
 
@@ -649,8 +649,10 @@ bool ControllerCore::performSafetyChecks()
         counter.increase();
       else
         counter.reset();
-      if (counter.upperLimitReached())
+      if (counter.upperLimitReached()) {
+        PRINT_WARN_NAMED(CLASS_NAME, "Sustained joint velocity limit violation in " << limb);
         ok = false;
+      }
     }
   }
 
