@@ -270,8 +270,13 @@ bool ControllerCore::selectControlMode(const std::string& mode)
 {
   if(mode == "WPG")
     requested_mode_ = ControllerCore::mode_t::WPG;
-  else if(mode == "EXT")
+  else if(mode == "EXT") {
+    if (robot_model_ && robot_model_->getNumberArms() != 0) {
+      PRINT_WARN_NAMED(CLASS_NAME, "EXT requires a supported planner contract for the configured arm");
+      return false;
+    }
     requested_mode_ = ControllerCore::mode_t::EXT;
+  }
   else if(mode == "RESET")
     requested_mode_ = ControllerCore::mode_t::RESET;
   else
@@ -291,10 +296,7 @@ unsigned int ControllerCore::getControlMode()
 
 void ControllerCore::switchControlMode()
 {
-  if(requested_mode_ == ControllerCore::mode_t::WPG)
-    requested_mode_ = ControllerCore::mode_t::EXT;
-  else
-    requested_mode_ = ControllerCore::mode_t::WPG;
+  selectControlMode(requested_mode_ == ControllerCore::mode_t::WPG ? "EXT" : "WPG");
 }
 
 bool ControllerCore::selectPosture(const std::string& posture)
