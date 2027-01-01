@@ -492,9 +492,15 @@ void ControllerCore::updateStateEstimator(const double& dt)
   {
     state_estimator_->setDesiredContactForce(foot_names[i],des_contact_forces_[i].head(3));
     state_estimator_->setDesiredContactState(foot_names[i],des_contact_states_[i]);
-    if ((state == StateMachine::ACTIVE || state == StateMachine::STANDING_DOWN) &&
-        gait_generator_->isSeekingTouchdown(foot_names[i])) {
-      state_estimator_->allowContactPreload(foot_names[i]);
+    if (gait_generator_->requiresMeasuredTouchdown() &&
+        (state == StateMachine::ACTIVE || state == StateMachine::STANDING_DOWN)) {
+      const auto& foot = foot_names[i];
+      // A foot may unload while remaining in stance on uneven ground. Let
+      // measured light contact rebuild support before requiring loaded force.
+      if (gait_generator_->isSeekingTouchdown(foot) ||
+          (gait_generator_->isInStance(foot) && !state_estimator_->getContact(foot))) {
+        state_estimator_->allowContactPreload(foot);
+      }
     }
   }
   state_estimator_->update(dt);
