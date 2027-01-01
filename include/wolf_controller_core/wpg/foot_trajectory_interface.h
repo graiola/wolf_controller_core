@@ -97,6 +97,8 @@ public:
 
   bool isFinished();
 
+  void lowerForTouchdown(double distance, double speed);
+
   void start();
 
   void stop();

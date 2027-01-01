@@ -563,19 +563,21 @@ void ControllerCore::updateWpg(const double& dt, bool update_body_references)
                          foot_holds_planner_->getBaseRotationReference());
 
   // The arm WPG stack converts each reference in the foot task's current frame.
-  const bool has_arm = robot_model_->getNumberArms() > 0;
+  const bool contact_confirmed_support = gait_generator_->requiresMeasuredTouchdown();
+  const bool set_frame_first = contact_confirmed_support || robot_model_->getNumberArms() > 0;
   for (const auto& foot : foot_names) {
     const auto set_reference = [&] {
       id_prob_->setFootReference(foot, gait_generator_->getReference(foot),
                                  gait_generator_->getReferenceDot(foot), WORLD_FRAME_NAME);
     };
-    if (!has_arm) set_reference();
-    if (gait_generator_->isSwinging(foot)) {
+    if (!set_frame_first) set_reference();
+    if (gait_generator_->isSwinging(foot) ||
+        (contact_confirmed_support && !state_estimator_->getContact(foot))) {
       id_prob_->swingWithFoot(foot, robot_model_->getBaseLinkName());
     } else {
       id_prob_->stanceWithFoot(foot, WORLD_FRAME_NAME);
     }
-    if (has_arm) set_reference();
+    if (set_frame_first) set_reference();
   }
 }
 

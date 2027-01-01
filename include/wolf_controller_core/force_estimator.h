@@ -170,6 +170,8 @@ public:
 
   bool getResiduals(Eigen::VectorXd &res) const;
   void reset() override { initMomentumObs(); }
+  void setObservationPeriod(double period);
+  void setObservationBandwidth(double bandwidth);
 
 private:
 

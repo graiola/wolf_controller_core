@@ -1,3 +1,5 @@
+#include <wolf_controller_core/contact_confirmation.h>
+
 #include <wolf_controller_core/contact_force_frames.h>
 
 #include <cmath>
@@ -15,6 +17,19 @@ int main() {
   for (int tick = 0; tick < 10; ++tick) {
     if (!wolf_controller::contactForceInWorld(pose, sensor_force).isApprox(expected))
       throw std::runtime_error("World force does not match the sensor frame rotation");
+  }
+  wolf_controller::ContactConfirmation latch;
+  if (latch.update(26.0, 25.0, 0.010) || latch.update(29.0, 25.0, 0.002) ||
+      !latch.update(29.0, 25.0, 0.003) || !latch.update(26.0, 25.0, 0.001)) {
+    throw std::runtime_error("Contact confirmation did not apply its entry delay and hysteresis");
+  }
+  if (latch.update(std::nan(""), 25.0, 0.001) || latch.update(40.0, 25.0, 0.021) ||
+      !latch.update(40.0, 25.0, 0.010)) {
+    throw std::runtime_error("Contact confirmation accepted invalid or stale input");
+  }
+  latch.reset();
+  if (latch.update(26.0, 25.0, 0.010)) {
+    throw std::runtime_error("Contact confirmation retained a stale state after reset");
   }
   std::cout << "Contact force frame tests passed\n";
 }

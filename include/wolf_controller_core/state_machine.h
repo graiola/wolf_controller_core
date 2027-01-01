@@ -10,9 +10,12 @@
 #include <vector>
 #include <map>
 #include <atomic>
+#include <array>
 
 #include <Eigen/Core>
+#include <Eigen/Geometry>
 
+#include <wolf_controller_core/common.h>
 #include <wolf_controller_utils/tools.h>
 
 namespace wolf_controller {
@@ -65,6 +68,10 @@ private:
   double desired_yaw_;
   double stand_up_starting_height_;
   double stand_up_target_height_;
+  std::array<Eigen::Affine3d, N_LEGS> initial_foot_poses_;
+  double loading_time_{0.0};
+  double support_confirmation_time_{0.0};
+  bool support_acquired_{false};
 };
 
 class ControllerActiveState : public State {
@@ -95,6 +102,8 @@ private:
   double stand_down_starting_height_;
   double stand_down_target_height_;
   bool support_established_{false};
+  double stable_support_time_{0.0};
+  double support_wait_time_{0.0};
 };
 
 class ControllerAnomalyState : public State {

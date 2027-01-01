@@ -182,6 +182,10 @@ public:
 
   void deactivateSwing();
 
+  void requireMeasuredTouchdown(bool enabled);
+  bool requiresMeasuredTouchdown() const;
+  bool hasTouchdownTimeout() const;
+
   bool isTrajectoryFinished(const std::string& foot_name);
 
   bool isFirstStep();
@@ -211,6 +215,8 @@ private:
     bool contact;
     Eigen::Vector3d contact_force;
     bool trigger_stance;
+    bool unloaded_since_liftoff{false};
+    double touchdown_search_time{0.0};
     Eigen::Affine3d initial_pose;
   };
 
@@ -233,6 +239,7 @@ private:
   wolf_controller_utils::Trigger last_step_;
 
   Gait::gait_t gait_type_;
+  bool require_measured_touchdown_{false};
 
   std::atomic<bool> step_reflex_active_;
 

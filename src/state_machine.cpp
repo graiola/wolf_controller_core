@@ -20,6 +20,11 @@ constexpr double posture_transition_seconds = 5.0;
 constexpr double arm_posture_transition_seconds = 2.0 * posture_transition_seconds;
 constexpr double initialization_seconds = 10.0;
 constexpr double arm_settling_seconds = 0.5;
+constexpr double stand_up_loading_timeout = 0.75;
+constexpr double stand_up_loading_distance = 0.025;
+constexpr double stand_up_loading_seconds = 0.30;
+constexpr double stand_down_support_confirmation = 0.06;
+constexpr double stand_down_support_wait_limit = 1.0;
 }
 
 std::string enumToString(StateMachine::states_t state) {
@@ -192,14 +197,41 @@ ControllerStandingUpState::ControllerStandingUpState()
 void ControllerStandingUpState::updateStateMachine(StateMachine* state_machine, const double& dt) {
   ControllerCore* controller = state_machine->getController();
   const bool has_arm = controller->robot_model_->getNumberArms() > 0;
-  controller->updateWpg(dt, !has_arm);
-  const double ramp_step = has_arm ? dt * (posture_transition_seconds / arm_posture_transition_seconds) : dt;
+  const bool require_support = controller->gait_generator_->requiresMeasuredTouchdown();
+  controller->updateWpg(dt, !has_arm && !require_support);
+  if (require_support && !support_acquired_) {
+    const bool feet_supported = controller->state_estimator_->areAllFeetInContact();
+    support_confirmation_time_ = feet_supported ? support_confirmation_time_ + dt : 0.0;
+    support_acquired_ = support_confirmation_time_ >= stand_down_support_confirmation;
+    loading_time_ += dt;
+
+    if (!support_acquired_ && loading_time_ >= stand_up_loading_timeout) {
+      state_machine->setCurrentState(StateMachine::ANOMALY);
+      return;
+    }
+    const auto sample = samplePostureTransition(
+      loading_time_ / stand_up_loading_seconds, stand_up_loading_seconds, 0.0, stand_up_loading_distance);
+    const auto& feet = controller->robot_model_->getFootNames();
+    const auto& normal = controller->terrain_estimator_->getTerrainNormal();
+    for (std::size_t index = 0; index < feet.size(); ++index) {
+      if (controller->state_estimator_->getContact(feet[index])) continue;
+      auto pose = initial_foot_poses_[index];
+      pose.translation() -= sample.height * normal;
+      Eigen::Vector6d twist = Eigen::Vector6d::Zero();
+      twist.head<3>() = -sample.vertical_velocity * normal;
+      controller->id_prob_->setFootReference(feet[index], pose, twist, WORLD_FRAME_NAME);
+    }
+  }
+
+  double ramp_step = has_arm ? dt * (posture_transition_seconds / arm_posture_transition_seconds) : dt;
+  if (require_support && !support_acquired_) ramp_step = 0.0;
   const double ramp = ramp_->update(ramp_step);
   double posture_blend = ramp;
   double vertical_velocity = controller->foot_holds_planner_->getBaseLinearVelocityCmdZ();
-  if (has_arm) {
+  if (has_arm || require_support) {
     const auto sample = samplePostureTransition(
-        ramp, arm_posture_transition_seconds, stand_up_starting_height_, stand_up_target_height_);
+        ramp, has_arm ? arm_posture_transition_seconds : posture_transition_seconds,
+        stand_up_starting_height_, stand_up_target_height_);
     posture_blend = sample.blend;
     desired_height_ = sample.height;
     vertical_velocity = sample.vertical_velocity;
@@ -225,7 +257,7 @@ void ControllerStandingUpState::updateStateMachine(StateMachine* state_machine, 
       (ramp >= 1.0 && estimator->getBaseHeightInWorld() - terrain_height >= 0.95 * stand_up_height);
   if (!controller->updateSolver(controller->des_joint_positions_)) {
     state_machine->setCurrentState(StateMachine::ANOMALY);
-  } else if (reached_height && (!has_arm || ramp >= 1.0)) {
+  } else if (reached_height && (!(has_arm || require_support) || ramp >= 1.0)) {
     state_machine->setCurrentState(StateMachine::ACTIVE);
   }
 }
@@ -239,6 +271,14 @@ void ControllerStandingUpState::onEntry(StateMachine *state_machine)
   ControllerCore* controller = state_machine->getController();
   desired_yaw_ = controller->robot_model_->getBaseRotationInWorldRPY().z();
   stand_up_starting_height_ = controller->robot_model_->getCurrentHeight();
+  loading_time_ = support_confirmation_time_ = 0.0;
+  support_acquired_ = false;
+  if (controller->gait_generator_->requiresMeasuredTouchdown()) {
+    const auto& feet = controller->robot_model_->getFootNames();
+    for (std::size_t index = 0; index < feet.size(); ++index) {
+      initial_foot_poses_[index] = controller->robot_model_->getFootPoseInWorld(feet[index]);
+    }
+  }
   stand_up_target_height_ = controller->terrain_estimator_->getTerrainPositionWorld().z() +
       controller->robot_model_->getStandUpHeight();
   desired_height_ = 0.0;
@@ -289,7 +329,9 @@ void ControllerActiveState::updateStateMachine(StateMachine* state_machine, cons
     break;
   }
 
-  if (!controller->updateSolver(controller->robot_model_->getStandUpJointPostion()) ||
+  if ((controller->current_mode_ == ControllerCore::WPG &&
+       controller->gait_generator_->hasTouchdownTimeout()) ||
+      !controller->updateSolver(controller->robot_model_->getStandUpJointPostion()) ||
       !controller->performSafetyChecks()) {
     state_machine->setCurrentState(StateMachine::ANOMALY);
   }
@@ -327,18 +369,27 @@ ControllerStandingDownState::ControllerStandingDownState()
 void ControllerStandingDownState::updateStateMachine(StateMachine* state_machine, const double& dt) {
   ControllerCore* controller = state_machine->getController();
   const bool has_arm = controller->robot_model_->getNumberArms() > 0;
-  if (has_arm) {
+  const bool require_support = controller->gait_generator_->requiresMeasuredTouchdown();
+  if (has_arm || require_support) {
     controller->foot_holds_planner_->setCmd(FootholdsPlanner::HOLD);
     controller->gait_generator_->deactivateSwing();
   }
-  controller->updateWpg(dt, !has_arm);
-  if (has_arm && !support_established_) {
-    support_established_ = controller->gait_generator_->areAllFeetInStance() &&
-                           controller->state_estimator_->areAllFeetInContact();
+  controller->updateWpg(dt, !has_arm && !require_support);
+  if ((has_arm || require_support) && !support_established_) {
+    const bool feet_supported = controller->gait_generator_->areAllFeetInStance() &&
+                                controller->state_estimator_->areAllFeetInContact();
+    stable_support_time_ = feet_supported ? stable_support_time_ + dt : 0.0;
+    support_wait_time_ += dt;
+    support_established_ = require_support ? stable_support_time_ >= stand_down_support_confirmation : feet_supported;
+    if (require_support && (controller->gait_generator_->hasTouchdownTimeout() ||
+                            support_wait_time_ >= stand_down_support_wait_limit)) {
+      state_machine->setCurrentState(StateMachine::ANOMALY);
+      return;
+    }
   }
-  double ramp_step = dt;
-  if (has_arm) {
-    ramp_step = support_established_ ? dt * (posture_transition_seconds / arm_posture_transition_seconds) : 0.0;
+  double ramp_step = has_arm ? dt * (posture_transition_seconds / arm_posture_transition_seconds) : dt;
+  if ((has_arm || require_support) && !support_established_) {
+    ramp_step = 0.0;
   }
   const double ramp = ramp_->update(ramp_step);
   double stand_down_blend = ramp;
@@ -388,6 +439,7 @@ void ControllerStandingDownState::onEntry(StateMachine *state_machine)
   ControllerCore* controller = state_machine->getController();
   controller->joint_positions_init_ = controller->joint_positions_;
   support_established_ = false;
+  stable_support_time_ = support_wait_time_ = 0.0;
   stand_down_starting_height_ = controller->getRobotModel()->getCurrentHeight();
   const double terrain_height = controller->terrain_estimator_->getTerrainPositionWorld().z();
   stand_down_target_height_ = std::min(

@@ -115,6 +115,7 @@ StateEstimator::StateEstimator(StateMachine::Ptr state_machine, QuadrupedRobot::
   {
     contact_states_[contact_names[i]]   = true;
     contact_forces_[contact_names[i]]  = Eigen::Vector3d::Zero();
+    contact_confirmation_.try_emplace(contact_names[i]);
     external_contact_forces_local_[contact_names[i]] = Eigen::Vector3d::Zero();
     world_X_contact_[contact_names[i]] = Eigen::Vector3d::Zero();
     base_X_contact_[contact_names[i]]  = Eigen::Vector3d::Zero();
@@ -198,6 +199,7 @@ void StateEstimator::reset()
   if(force_estimation_) {
     force_estimation_->reset();
   }
+  for (auto& entry : contact_confirmation_) entry.second.reset();
 }
 
 void StateEstimator::setEstimationType(const std::string& position_t, const std::string& orientation_t)
@@ -310,6 +312,13 @@ void StateEstimator::setContactState(const std::string &name, const bool &state)
 void StateEstimator::setContactThreshold(const double& th)
 {
   contact_force_th_ = th;
+}
+
+void StateEstimator::confirmModelContacts(bool enabled)
+{
+  confirm_model_contacts_ = enabled;
+  force_estimation_->setObservationBandwidth(
+    enabled ? 8.0 : ForceEstimatorMomentumBased::DEFAULT_OBS_BW);
 }
 
 double StateEstimator::getContactThreshold()
@@ -465,6 +474,7 @@ bool StateEstimator::areAllFeetInContact()
 void StateEstimator::stopContactComputation()
 {
   contact_computation_active_ = false;
+  for (auto& entry : contact_confirmation_) entry.second.reset();
 
   //ROS_DEBUG_NAMED(CLASS_NAME,"Stop contact computation: the contact states are forced to TRUE");
 }
@@ -486,14 +496,20 @@ void StateEstimator::update(const double& period)
     base_X_contact_[ee_names[i]] = robot_model_->getEndEffectorPositionInBase(ee_names[i]);
   }
 
-  updateContactState();
+  updateContactState(period);
 
   updateFloatingBase(period);
 }
 
-void StateEstimator::updateContactState()
+void StateEstimator::updateContactState(double period)
 {
-  force_estimation_->update();
+  const bool valid_period = std::isfinite(period) && period > 0.0 && period <= 0.02;
+  if (confirm_model_contacts_ && !valid_period) {
+    force_estimation_->reset();
+  } else {
+    if (confirm_model_contacts_) force_estimation_->setObservationPeriod(period);
+    force_estimation_->update();
+  }
 
   // Update contact state for the feet
   const std::vector<std::string>& foot_names = robot_model_->getFootNames();
@@ -508,7 +524,9 @@ void StateEstimator::updateContactState()
       continue;
     }
     // If we don't have a measurement of the contact forces, estimate them
-    if(!use_external_contact_forces_)
+    if (confirm_model_contacts_) {
+      if (valid_period) it->second->getForce(tmp_vector3d_);
+    } else if(!use_external_contact_forces_)
       it->second->getForce(tmp_vector3d_);
     else
       // Keep raw and transformed storage separate: a slower sensor update must
@@ -519,7 +537,11 @@ void StateEstimator::updateContactState()
     // A force is a vector: translating the foot must not change its force.
     contact_forces_[foot_names[i]] = contactForceInWorld(robot_model_->getFootPoseInWorld(foot_names[i]), tmp_vector3d_);
 
-    if(contact_computation_active_)
+    if (confirm_model_contacts_) {
+      const auto force = contact_forces_[foot_names[i]].dot(terrain_normal_);
+      contact_states_[foot_names[i]] = contact_confirmation_.at(foot_names[i]).update(
+        force, contact_force_th_, period);
+    } else if(contact_computation_active_)
     {
       // If we don't have a measurement of the contact states, estimate them with a threshold
       if(!use_external_contact_states_)

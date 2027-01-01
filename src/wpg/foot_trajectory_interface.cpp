@@ -62,6 +62,16 @@ bool TrajectoryInterface::isFinished()
   return trajectory_finished_;
 }
 
+void TrajectoryInterface::lowerForTouchdown(double distance, double speed)
+{
+  const auto normal = world_R_terrain_.transpose().col(2);
+  pose_reference_.translation() -= distance * normal;
+  twist_reference_.setZero();
+  twist_reference_.head<3>() = -speed * normal;
+  position_reference_ = pose_reference_.translation();
+  velocity_reference_ = twist_reference_.head<3>();
+}
+
 void TrajectoryInterface::start()
 {
   time_ = 0.0;

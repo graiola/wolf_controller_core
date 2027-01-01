@@ -5,12 +5,18 @@
  * @brief This file contains the Gait and GaitGenerator
  */
 
+#include <algorithm>
 #include <cassert>
 #include <wolf_controller_core/wpg/gait_generator.h>
 #include <wolf_controller_core/wpg/foot_trajectory_ellipse.h>
 
 using namespace wolf_controller;
 using namespace wolf_controller_utils;
+
+namespace {
+constexpr double touchdown_search_seconds = 0.15;
+constexpr double touchdown_search_speed = 0.12;
+}
 
 Gait::Gait(const std::vector<std::string>& foot_names, const gait_t& gait_type)
 {
@@ -151,11 +157,18 @@ GaitGenerator::GaitGenerator(const std::vector<std::string>& foot_names, const G
 
 void GaitGenerator::reset()
 {
-  for(unsigned int i = 0; i<foot_names_.size(); i++)
-    feet_[foot_names_[i]].state_machine->reset();
+  for (auto& entry : feet_) {
+    auto& foot = entry.second;
+    foot.state_machine->reset();
+    foot.unloaded_since_liftoff = false;
+    foot.touchdown_search_time = 0.0;
+  }
 
-  //for(unsigned int i=0; i<gait_buffer_.size(); i++)
-  //  gait_buffer_[i]->reset();
+  if (require_measured_touchdown_) {
+    gait_buffer_[current_gait_idx_]->reset();
+    scheduled_feet_ = gait_buffer_[current_gait_idx_]->getNextSchedule();
+    next_schedule_.update(false);
+  }
 
   change_gait_ = false;
   activate_swing_ = false;
@@ -499,6 +512,23 @@ void GaitGenerator::deactivateSwing()
   activate_swing_ = false;
 }
 
+void GaitGenerator::requireMeasuredTouchdown(bool enabled)
+{
+  require_measured_touchdown_ = enabled;
+}
+
+bool GaitGenerator::requiresMeasuredTouchdown() const
+{
+  return require_measured_touchdown_;
+}
+
+bool GaitGenerator::hasTouchdownTimeout() const
+{
+  return require_measured_touchdown_ && std::any_of(feet_.begin(), feet_.end(), [](const auto& entry) {
+    return entry.second.touchdown_search_time >= touchdown_search_seconds;
+  });
+}
+
 bool GaitGenerator::isTrajectoryFinished(const std::string& foot_name)
 {
   return feet_[foot_name].trajectory->isFinished();
@@ -525,7 +555,14 @@ void GaitGenerator::update(const double& period)
       break;
     }
 
-  if(activate_swing_ || !gait_buffer_[current_gait_idx_]->isCycleEnded())
+  const bool all_supported = !require_measured_touchdown_ || std::all_of(
+    feet_.begin(), feet_.end(), [](const auto& entry) {
+      return entry.second.state_machine->isStance() && entry.second.contact;
+    });
+  const bool permit_liftoff = require_measured_touchdown_
+    ? activate_swing_.load() && all_supported
+    : activate_swing_.load() || !gait_buffer_[current_gait_idx_]->isCycleEnded();
+  if (permit_liftoff)
     if(scheduled_feet_are_ready)
     {
       for(unsigned int i=0; i<scheduled_feet_.size(); i++)
@@ -540,15 +577,27 @@ void GaitGenerator::update(const double& period)
 #else
     it->second.trigger_stance = it->second.contact || it->second.trajectory->isFinished(); //CloseLoop with trajectory end
 #endif
-    it->second.state_machine->update(period,it->second.trigger_stance);
+    auto& foot = it->second;
+    if (require_measured_touchdown_ && foot.state_machine->isSwing()) {
+      foot.unloaded_since_liftoff |= !foot.contact;
+      foot.trigger_stance = foot.unloaded_since_liftoff && foot.contact;
+    }
+    foot.state_machine->update(period, foot.trigger_stance);
 
-    if (it->second.state_machine->isSwing())
+    if (foot.state_machine->isSwing())
     {
       if (it->second.state_machine->isLiftOff())
       {
-        it->second.trajectory->start();
+        foot.trajectory->start();
+        foot.unloaded_since_liftoff = !foot.contact;
       }
-      it->second.trajectory->update(period,it->second.contact_force);
+      if (require_measured_touchdown_ && foot.trajectory->isFinished()) {
+        const double step = std::min(period, touchdown_search_seconds - foot.touchdown_search_time);
+        foot.trajectory->lowerForTouchdown(step * touchdown_search_speed, step > 0.0 ? touchdown_search_speed : 0.0);
+        foot.touchdown_search_time += step;
+      } else {
+        foot.trajectory->update(period, foot.contact_force);
+      }
 
       //ROS_DEBUG_STREAM_NAMED(CLASS_NAME,"Update trajectory for foot "<< it->first);
     }
@@ -556,7 +605,8 @@ void GaitGenerator::update(const double& period)
     {
       if (it->second.state_machine->isTouchDown())
       {
-        it->second.trajectory->stop();
+        foot.trajectory->stop();
+        foot.touchdown_search_time = 0.0;
       }
       //it->second.trajectory->standBy();
 

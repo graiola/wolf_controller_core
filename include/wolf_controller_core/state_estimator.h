@@ -7,6 +7,7 @@
 #define STATE_ESTIMATOR_H
 
 #include <wolf_controller_core/force_estimator.h>
+#include <wolf_controller_core/contact_confirmation.h>
 #include <wolf_controller_core/state_machine.h>
 
 #include <Eigen/Core>
@@ -90,6 +91,7 @@ public:
     void setDesiredContactForce(const std::string &name, const Eigen::Vector3d &force);
 
     void setContactThreshold(const double& th);
+    void confirmModelContacts(bool enabled);
 
     const Eigen::Affine3d& getFloatingBasePose() const;
 
@@ -149,7 +151,7 @@ private:
 
     void updateFloatingBase(const double& period);
 
-    void updateContactState();
+    void updateContactState(double period);
 
     double estimateZ();
 
@@ -184,7 +186,9 @@ private:
     /** @brief Floating base orientation w.r.t the world frame, computed by the state estimator (RPY) */
     Eigen::Vector3d floating_base_rpy_;
     /** @brief Contact estimation */
-    ForceEstimator::Ptr force_estimation_;
+    ForceEstimatorMomentumBased::Ptr force_estimation_;
+    std::map<std::string, ContactConfirmation> contact_confirmation_;
+    bool confirm_model_contacts_{false};
     /** @brief Contact estimation */
     std::map<std::string,ForceTorqueSensor::ConstPtr> force_torque_sensors_;
     /** @brief Contact positions w.r.t world */

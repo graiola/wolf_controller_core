@@ -44,6 +44,13 @@ if(BUILD_TESTING)
   target_link_libraries(foot_trajectory_lifetime_test Eigen3::Eigen)
   ament_target_dependencies(foot_trajectory_lifetime_test wolf_controller_utils)
   add_test(NAME foot_trajectory_lifetime_test COMMAND foot_trajectory_lifetime_test)
+  add_executable(measured_touchdown_test test/measured_touchdown_test.cpp
+    src/wpg/gait_generator.cpp src/wpg/foot_state_machine.cpp
+    src/wpg/foot_trajectory_interface.cpp src/wpg/foot_trajectory_ellipse.cpp)
+  target_include_directories(measured_touchdown_test PRIVATE include)
+  target_link_libraries(measured_touchdown_test Eigen3::Eigen)
+  ament_target_dependencies(measured_touchdown_test wolf_controller_utils)
+  add_test(NAME measured_touchdown_test COMMAND measured_touchdown_test)
   add_executable(controller_core_process_test test/controller_core_process_test.cpp)
   target_include_directories(controller_core_process_test PRIVATE include)
   target_link_libraries(controller_core_process_test controller_core)

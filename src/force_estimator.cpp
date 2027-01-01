@@ -190,6 +190,16 @@ ForceEstimatorMomentumBased::ForceEstimatorMomentumBased(wolf_wbid::QuadrupedRob
   initMomentumObs();
 }
 
+void ForceEstimatorMomentumBased::setObservationPeriod(double period)
+{
+  rate_ = 1.0 / period;
+}
+
+void ForceEstimatorMomentumBased::setObservationBandwidth(double bandwidth)
+{
+  k_obs_ = 2.0 * M_PI * bandwidth;
+}
+
 bool ForceEstimatorMomentumBased::getResiduals(Eigen::VectorXd& res) const
 {
   res = y_;
