@@ -668,8 +668,8 @@ bool ControllerCore::updateSolver(const Eigen::VectorXd& des_joint_positions)
   id_prob_->setPosture(impedance_->getKp(),impedance_->getKd(),des_joint_positions);
   //impedance_->startInertiaCompensation(false);
 
-  // Get the solver solution
-  if(!id_prob_->solve(des_joint_efforts_solver_, period_))
+  // Give arm limit projection the measured speeds, before filtering for task feedback.
+  if(!id_prob_->solve(des_joint_efforts_solver_, period_, joint_velocities_))
   {
     //ROS_WARN_THROTTLE_NAMED(THROTTLE_SEC,CLASS_NAME,"Failed to solve!");
     return false;

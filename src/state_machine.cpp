@@ -113,10 +113,9 @@ void ControllerIdleState::updateStateMachine(StateMachine* state_machine, const 
     state_machine->setCurrentState(StateMachine::INIT);
 }
 
-void ControllerIdleState::onEntry(StateMachine* state_machine) {
-  //ControllerCore* controller = state_machine->getController();
-  //controller->desired_height_ = 0.0;
-  //controller->current_rpy_ = controller->robot_model_->getBaseRotationInWorldRPY();
+void ControllerIdleState::onEntry(StateMachine *state_machine)
+{
+  state_machine->getController()->id_prob_->reportSolveTiming();
 }
 
 void ControllerIdleState::onExit(StateMachine* state_machine) {
@@ -317,6 +316,15 @@ void ControllerStandingDownState::updateStateMachine(StateMachine* state_machine
   }
   controller->des_joint_positions_ = (1.0 - stand_down_blend) * controller->robot_model_->getStandUpJointPostion() +
       stand_down_blend * controller->robot_model_->getStandDownJointPostion();
+  if (has_arm) {
+    for (const auto& name : controller->robot_model_->getArmNames()) {
+      for (const auto index : controller->robot_model_->getLimbJointsIds(name)) {
+        const double initial = controller->joint_positions_init_(index);
+        const double target = controller->robot_model_->getStandDownJointPostion()(index);
+        controller->des_joint_positions_(index) = (1.0 - stand_down_blend) * initial + stand_down_blend * target;
+      }
+    }
+  }
   rpy_ << 0.0, 0.0, controller->robot_model_->getBaseRotationInWorldRPY().z();
   rpyToRot(rpy_, R_);
   pos_ << controller->com_planner_->getComPosition().x(),
@@ -340,6 +348,7 @@ void ControllerStandingDownState::onEntry(StateMachine *state_machine)
   pos_.setZero();
   desired_height_ = 0.0;
   ControllerCore* controller = state_machine->getController();
+  controller->joint_positions_init_ = controller->joint_positions_;
   stand_down_starting_height_ = controller->getRobotModel()->getCurrentHeight();
   const double terrain_height = controller->terrain_estimator_->getTerrainPositionWorld().z();
   stand_down_target_height_ = std::min(
