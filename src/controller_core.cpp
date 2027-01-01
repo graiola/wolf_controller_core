@@ -500,9 +500,9 @@ void ControllerCore::updateStateEstimator(const double& dt)
       state_estimator_->setFootUnloading(foot, wpg && gait_generator_->isSwinging(foot) && !seeking);
       // A foot may unload while remaining in stance on uneven ground. Let
       // measured light contact rebuild support before requiring loaded force.
-      const bool settling_stance = state == StateMachine::STANDING_DOWN &&
-        gait_generator_->isInStance(foot) && !state_estimator_->getContact(foot);
-      if (seeking || settling_stance) state_estimator_->allowContactPreload(foot);
+      const bool unconfirmed_stance = wpg && gait_generator_->isInStance(foot) &&
+                                      !state_estimator_->getContact(foot);
+      if (seeking || unconfirmed_stance) state_estimator_->allowContactPreload(foot);
     }
   }
   state_estimator_->update(dt);
