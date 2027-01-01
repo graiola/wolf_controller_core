@@ -28,6 +28,9 @@ int main() {
       !latch.update(40.0, 25.0, 0.010)) {
     throw std::runtime_error("Contact confirmation accepted invalid or stale input");
   }
+  if (latch.update(12.0, 25.0, 0.001, true)) {
+    throw std::runtime_error("Unloading foot retained low-force support");
+  }
   latch.reset();
   if (latch.update(26.0, 25.0, 0.010)) {
     throw std::runtime_error("Contact confirmation retained a stale state after reset");

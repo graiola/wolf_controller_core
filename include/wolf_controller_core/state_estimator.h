@@ -93,6 +93,7 @@ public:
     void setContactThreshold(const double& th);
     void confirmModelContacts(bool enabled);
     void allowContactPreload(const std::string& foot);
+    void setFootUnloading(const std::string& foot, bool unloading);
 
     const Eigen::Affine3d& getFloatingBasePose() const;
 
@@ -190,6 +191,7 @@ private:
     ForceEstimatorMomentumBased::Ptr force_estimation_;
     std::map<std::string, ContactConfirmation> contact_confirmation_;
     std::map<std::string, double> contact_preload_time_;
+    std::map<std::string, bool> contact_unloading_;
     bool confirm_model_contacts_{false};
     /** @brief Contact estimation */
     std::map<std::string,ForceTorqueSensor::ConstPtr> force_torque_sensors_;
