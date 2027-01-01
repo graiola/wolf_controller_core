@@ -61,6 +61,8 @@ private:
   Eigen::Vector3d pos_;
   double desired_height_;
   double desired_yaw_;
+  double stand_up_starting_height_;
+  double stand_up_target_height_;
 };
 
 class ControllerActiveState : public State {
@@ -89,6 +91,7 @@ private:
   Eigen::Vector3d vel_;
   double desired_height_;
   double stand_down_starting_height_;
+  double stand_down_target_height_;
 };
 
 class ControllerAnomalyState : public State {

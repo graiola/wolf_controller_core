@@ -27,6 +27,11 @@ fault-exit callback; requests made during a fault cannot carry UP into recovery.
 Reasserting the current state preserves any pending exit/entry callbacks.
 The sustained joint-overspeed check covers all actuated limbs using the URDF
 velocity limits, including configured arm joints.
+For arm-equipped models the stand-up and stand-down references blend smoothly
+between the current base height and the terrain-relative semantic height.
+The arm profile completes the height ramp before the Cartesian task takes
+authority. The stand-down posture reference advances toward the SRDF resting
+posture and its vertical velocity comes from the same height ramp.
 
 The Eigen-only regression test `test/contact_force_frames_test.cpp` checks that
 contact translation has no effect and that world rotation is applied correctly.

@@ -7,10 +7,15 @@
 
 #include <wolf_controller_core/state_machine.h>
 #include <wolf_controller_core/controller_core.h>
+#include <wolf_controller_core/posture_transition.h>
 #include <wolf_controller_utils/geometry.h>
 using namespace wolf_wbid;
 using namespace wolf_controller;
 using namespace wolf_controller_utils;
+
+namespace {
+constexpr double posture_transition_seconds = 5.0;
+}
 
 std::string enumToString(StateMachine::states_t state) {
   switch (state) {
@@ -152,17 +157,28 @@ void ControllerInitState::onExit(StateMachine *state_machine)
 /////////////////////////////////// STANDING UP ///////////////////////////////////////////
 ControllerStandingUpState::ControllerStandingUpState()
 {
-  ramp_ = std::make_shared<Ramp>(5.0,Ramp::UP);
+  ramp_ = std::make_shared<Ramp>(posture_transition_seconds,Ramp::UP);
 }
 
 void ControllerStandingUpState::updateStateMachine(StateMachine* state_machine, const double& dt) {
   ControllerCore* controller = state_machine->getController();
   controller->updateWpg(dt);
-  double ramp = ramp_->update(dt);
-  desired_height_ = controller->terrain_estimator_->getTerrainPositionWorld().z() +
-      ramp * controller->robot_model_->getStandUpHeight();
-  controller->des_joint_positions_ = ramp * controller->robot_model_->getStandUpJointPostion() +
-      (1.0 - ramp) * controller->robot_model_->getStandDownJointPostion();
+  const double ramp = ramp_->update(dt);
+  const bool has_arm = controller->robot_model_->getNumberArms() > 0;
+  double posture_blend = ramp;
+  double vertical_velocity = controller->foot_holds_planner_->getBaseLinearVelocityCmdZ();
+  if (has_arm) {
+    const auto sample = samplePostureTransition(
+        ramp, posture_transition_seconds, stand_up_starting_height_, stand_up_target_height_);
+    posture_blend = sample.blend;
+    desired_height_ = sample.height;
+    vertical_velocity = sample.vertical_velocity;
+  } else {
+    desired_height_ = controller->terrain_estimator_->getTerrainPositionWorld().z() +
+        ramp * controller->robot_model_->getStandUpHeight();
+  }
+  controller->des_joint_positions_ = posture_blend * controller->robot_model_->getStandUpJointPostion() +
+      (1.0 - posture_blend) * controller->robot_model_->getStandDownJointPostion();
 
   rpy_ << 0.0, 0.0, desired_yaw_;
   rpyToRot(rpy_, R_);
@@ -170,12 +186,16 @@ void ControllerStandingUpState::updateStateMachine(StateMachine* state_machine, 
           controller->com_planner_->getComPosition().y(),
           desired_height_;
   vel_.setZero();
-  vel_.z() = controller->foot_holds_planner_->getBaseLinearVelocityCmdZ();
+  vel_.z() = vertical_velocity;
   controller->updateBaseReferences(pos_, vel_, R_);
+  const double stand_up_height = controller->robot_model_->getStandUpHeight();
+  const double terrain_height = has_arm ? stand_up_target_height_ - stand_up_height : 0.0;
+  const auto* estimator = controller->getStateEstimator();
+  const bool reached_height = estimator->getBaseHeightInBasefoot() >= 0.95 * stand_up_height ||
+      (ramp >= 1.0 && estimator->getBaseHeightInWorld() - terrain_height >= 0.95 * stand_up_height);
   if (!controller->updateSolver(controller->des_joint_positions_)) {
     state_machine->setCurrentState(StateMachine::ANOMALY);
-  } else if ((controller->getStateEstimator()->getBaseHeightInBasefoot() >= 0.95 * controller->robot_model_->getStandUpHeight() ||
-              (controller->getStateEstimator()->getBaseHeightInWorld() >= 0.95 * controller->robot_model_->getStandUpHeight() && ramp >= 1.0))) {
+  } else if (reached_height && (!has_arm || ramp >= 1.0)) {
     state_machine->setCurrentState(StateMachine::ACTIVE);
   }
 }
@@ -188,6 +208,9 @@ void ControllerStandingUpState::onEntry(StateMachine *state_machine)
   pos_.setZero();
   ControllerCore* controller = state_machine->getController();
   desired_yaw_ = controller->robot_model_->getBaseRotationInWorldRPY().z();
+  stand_up_starting_height_ = controller->robot_model_->getCurrentHeight();
+  stand_up_target_height_ = controller->terrain_estimator_->getTerrainPositionWorld().z() +
+      controller->robot_model_->getStandUpHeight();
   desired_height_ = 0.0;
   controller->id_prob_->setControlMode(IDProblem::mode_t::WPG);
 }
@@ -268,27 +291,38 @@ void ControllerActiveState::onExit(StateMachine *state_machine)
 /////////////////////////////////// STANDING DOWN ///////////////////////////////////////////
 ControllerStandingDownState::ControllerStandingDownState()
 {
-  ramp_ = std::make_shared<Ramp>(5.0,Ramp::DOWN);
+  ramp_ = std::make_shared<Ramp>(posture_transition_seconds,Ramp::DOWN);
 }
 
 void ControllerStandingDownState::updateStateMachine(StateMachine* state_machine, const double& dt) {
   ControllerCore* controller = state_machine->getController();
   controller->updateWpg(dt);
-  double ramp = ramp_->update(dt);
-  desired_height_ = ramp * stand_down_starting_height_;
-  controller->des_joint_positions_ = (1.0 - ramp) * controller->robot_model_->getStandUpJointPostion() +
-      ramp * controller->robot_model_->getStandDownJointPostion();
+  const double ramp = ramp_->update(dt);
+  const bool has_arm = controller->robot_model_->getNumberArms() > 0;
+  double stand_down_blend = ramp;
+  double vertical_velocity = -controller->foot_holds_planner_->getBaseLinearVelocityCmdZ();
+  if (has_arm) {
+    const auto sample = samplePostureTransition(
+        1.0 - ramp, posture_transition_seconds, stand_down_starting_height_, stand_down_target_height_);
+    stand_down_blend = sample.blend;
+    desired_height_ = sample.height;
+    vertical_velocity = sample.vertical_velocity;
+  } else {
+    desired_height_ = ramp * stand_down_starting_height_;
+  }
+  controller->des_joint_positions_ = (1.0 - stand_down_blend) * controller->robot_model_->getStandUpJointPostion() +
+      stand_down_blend * controller->robot_model_->getStandDownJointPostion();
   rpy_ << 0.0, 0.0, controller->robot_model_->getBaseRotationInWorldRPY().z();
   rpyToRot(rpy_, R_);
   pos_ << controller->com_planner_->getComPosition().x(),
           controller->com_planner_->getComPosition().y(),
           desired_height_;
   vel_.setZero();
-  vel_.z() = -controller->foot_holds_planner_->getBaseLinearVelocityCmdZ();
+  vel_.z() = vertical_velocity;
   controller->updateBaseReferences(pos_, vel_, R_);
   if (!controller->updateSolver(controller->des_joint_positions_)) {
     state_machine->setCurrentState(StateMachine::ANOMALY);
-  } else if (desired_height_ <= EPS) {
+  } else if (has_arm ? ramp <= 0.0 : desired_height_ <= EPS) {
     state_machine->setCurrentState(StateMachine::IDLE);
   }
 }
@@ -302,6 +336,9 @@ void ControllerStandingDownState::onEntry(StateMachine *state_machine)
   desired_height_ = 0.0;
   ControllerCore* controller = state_machine->getController();
   stand_down_starting_height_ = controller->getRobotModel()->getCurrentHeight();
+  const double terrain_height = controller->terrain_estimator_->getTerrainPositionWorld().z();
+  stand_down_target_height_ = std::min(
+      stand_down_starting_height_, terrain_height + controller->robot_model_->getStandDownHeight());
   controller->id_prob_->setControlMode(IDProblem::mode_t::WPG);
 }
 
